@@ -1,0 +1,211 @@
+cmake_minimum_required(VERSION 3.20)
+
+if(NOT DEFINED VCPKG_INSTALLED_DIR)
+  if(DEFINED ENV{VCPKG_ROOT})
+    set(VCPKG_INSTALLED_DIR "$ENV{VCPKG_ROOT}/installed" CACHE PATH
+      "The directory which contains vcpkg installations"
+    )
+  endif()
+endif()
+
+set(VCPKG_MANIFEST_INSTALL OFF CACHE BOOL
+  "Dependencies are provisioned outside normal configure runs"
+)
+
+project(RaftPD VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+
+if(ENABLE_ASAN AND ENABLE_TSAN)
+  message(FATAL_ERROR "ENABLE_ASAN and ENABLE_TSAN cannot be enabled together")
+endif()
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+    Debug Release RelWithDebInfo MinSizeRel
+  )
+endif()
+
+find_package(Protobuf REQUIRED)
+find_package(GTest REQUIRED)
+find_package(Threads REQUIRED)
+
+set(RAFTKV_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../KV-store" CACHE PATH
+  "RaftKV source directory used for shared targets"
+)
+get_filename_component(RAFTKV_SOURCE_DIR "${RAFTKV_SOURCE_DIR}" ABSOLUTE)
+if(NOT EXISTS "${RAFTKV_SOURCE_DIR}/CMakeLists.txt")
+  message(FATAL_ERROR
+    "RaftKV source tree not found at RAFTKV_SOURCE_DIR=${RAFTKV_SOURCE_DIR}"
+  )
+endif()
+
+include(ExternalProject)
+
+set(RAFTKV_BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}/raftkv")
+set(RAFTKV_LIBRARIES
+  raftkv_common
+  raftkv_net
+  raftkv_proto
+  raftkv_rpc
+  raftkv_raft
+)
+set(RAFTKV_BUILD_BYPRODUCTS "")
+foreach(raftkv_library IN LISTS RAFTKV_LIBRARIES)
+  list(APPEND RAFTKV_BUILD_BYPRODUCTS
+    "${RAFTKV_BUILD_DIR}/lib${raftkv_library}.a"
+  )
+endforeach()
+
+set(RAFTKV_CMAKE_ARGS
+  "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
+  "-DENABLE_ASAN=${ENABLE_ASAN}"
+  "-DENABLE_TSAN=${ENABLE_TSAN}"
+  "-DVCPKG_MANIFEST_INSTALL=OFF"
+)
+if(CMAKE_TOOLCHAIN_FILE)
+  list(APPEND RAFTKV_CMAKE_ARGS
+    "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+  )
+endif()
+if(VCPKG_INSTALLED_DIR)
+  list(APPEND RAFTKV_CMAKE_ARGS
+    "-DVCPKG_INSTALLED_DIR=${VCPKG_INSTALLED_DIR}"
+  )
+endif()
+
+ExternalProject_Add(raftkv_external
+  SOURCE_DIR "${RAFTKV_SOURCE_DIR}"
+  BINARY_DIR "${RAFTKV_BUILD_DIR}"
+  PREFIX "${CMAKE_CURRENT_BINARY_DIR}/raftkv-external-prefix"
+  CMAKE_ARGS ${RAFTKV_CMAKE_ARGS}
+  BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
+    --parallel --target ${RAFTKV_LIBRARIES}
+  BUILD_BYPRODUCTS ${RAFTKV_BUILD_BYPRODUCTS}
+  INSTALL_COMMAND ""
+  UPDATE_COMMAND ""
+  EXCLUDE_FROM_ALL
+)
+
+foreach(raftkv_library IN LISTS RAFTKV_LIBRARIES)
+  add_library(${raftkv_library} STATIC IMPORTED GLOBAL)
+  set_target_properties(${raftkv_library} PROPERTIES
+    IMPORTED_LOCATION "${RAFTKV_BUILD_DIR}/lib${raftkv_library}.a"
+  )
+endforeach()
+
+target_include_directories(raftkv_common INTERFACE
+  "${RAFTKV_SOURCE_DIR}/include"
+)
+target_include_directories(raftkv_proto INTERFACE
+  "${RAFTKV_BUILD_DIR}"
+)
+target_compile_definitions(raftkv_proto INTERFACE
+  PROTOBUF_MESSAGE_GLOBALS_TEMPORARY_OPTOUT
+)
+target_link_libraries(raftkv_net INTERFACE raftkv_common)
+target_link_libraries(raftkv_proto INTERFACE
+  raftkv_common
+  protobuf::libprotobuf
+)
+target_link_libraries(raftkv_rpc INTERFACE
+  raftkv_net
+  raftkv_proto
+)
+target_link_libraries(raftkv_raft INTERFACE
+  raftkv_common
+  raftkv_proto
+)
+
+add_library(raftpd_build_options INTERFACE)
+target_compile_options(raftpd_build_options INTERFACE
+  -Wall
+  -Wextra
+  -Wpedantic
+)
+
+if(ENABLE_ASAN)
+  target_compile_options(raftpd_build_options INTERFACE
+    -fsanitize=address,undefined
+    -fno-omit-frame-pointer
+  )
+  target_link_options(raftpd_build_options INTERFACE
+    -fsanitize=address,undefined
+  )
+endif()
+
+if(ENABLE_TSAN)
+  target_compile_options(raftpd_build_options INTERFACE
+    -fsanitize=thread
+    -fno-omit-frame-pointer
+  )
+  target_link_options(raftpd_build_options INTERFACE
+    -fsanitize=thread
+  )
+endif()
+
+add_library(raftpd_dependencies INTERFACE)
+add_dependencies(raftpd_dependencies raftkv_external)
+target_include_directories(raftpd_dependencies INTERFACE
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+target_link_libraries(raftpd_dependencies INTERFACE
+  raftkv_common
+  raftkv_net
+  raftkv_rpc
+  raftkv_raft
+  protobuf::libprotobuf
+  Threads::Threads
+)
+
+protobuf_generate_cpp(RAFTPD_PROTO_SRCS RAFTPD_PROTO_HEADERS
+  proto/pd.proto
+)
+
+add_library(raftpd_proto STATIC ${RAFTPD_PROTO_SRCS})
+target_include_directories(raftpd_proto PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${CMAKE_CURRENT_BINARY_DIR}"
+)
+target_compile_definitions(raftpd_proto PUBLIC
+  PROTOBUF_MESSAGE_GLOBALS_TEMPORARY_OPTOUT
+)
+target_link_libraries(raftpd_proto PUBLIC
+  raftpd_build_options
+  protobuf::libprotobuf
+)
+
+enable_testing()
+
+add_executable(pd_smoke_test tests/unit/pd_smoke_test.cc)
+target_link_libraries(pd_smoke_test PRIVATE
+  raftpd_build_options
+  raftpd_dependencies
+  GTest::gtest_main
+)
+
+add_executable(pd_proto_test tests/unit/pd_proto_test.cc)
+target_link_libraries(pd_proto_test PRIVATE
+  raftpd_proto
+  GTest::gtest_main
+)
+
+if(ENABLE_TSAN)
+  find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
+  set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
+  set_property(TARGET pd_proto_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
+endif()
+
+add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
+add_test(NAME pd_proto_test COMMAND pd_proto_test)

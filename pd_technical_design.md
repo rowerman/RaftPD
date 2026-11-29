@@ -1,0 +1,228 @@
+# 分布式集群控制面与分片调度中心（RaftPD）技术设计文档
+
+## 1. 项目概述与设计目标
+
+本项目旨在使用现代 C++（**C++17**）构建一个与 `RaftKV` 存储节点配套的高可用集群控制面与调度中心（下文简称 **RaftPD**，对标 TiKV Placement Driver 架构）。`RaftPD` 作为整个分布式存储集群的“大脑”，负责**集群拓扑与元数据持久化、分片（Region/Shard）路由维护、全局单调递增授时（TSO）以及自动化负载均衡与故障自愈调度**。
+
+`RaftPD` 本身不承载用户 KV 读写流量，而是通过内嵌 3/5 节点 Raft 共识组保证控制面自身的高可用与强一致，并通过心跳机制与 `RaftKV` 存储节点交互，将单 Raft 组 `RaftKV` 升级为可水平扩展的 Multi-Raft 分布式集群。
+
+### 1.1 核心能力清单
+
+- **高可用元数据底座**：内嵌 Raft 共识组持久化集群配置（Store 列表、Region 元数据、路由 Epoch、调度状态与 TSO 租约），支持控制面 Leader 故障自动切换。
+- **全局授时器（TSO, Timestamp Oracle）**：提供毫秒级高并发全局唯一、严格单调递增的时间戳分配（`物理时间戳 + 逻辑计数器`），通过持久化租约窗口保证 Leader 切换或时钟回拨下绝不倒退。
+- **分片拓扑与路由索引**：维护 `[start_key, end_key)` 区间分片映射、副本分布（Peers）与 Leader 位置，支持百万级区间 $O(\log N)$ 快速路由检索与版本 Epoch 校验。
+- **心跳采集与集群观测**：周期性接收 `RaftKV` Store 心跳与 Region 心跳，实时感知节点磁盘容量、QPS、读写热点、离线与副本缺失状态。
+- **多策略调度引擎与 Operator 状态机**：支持容量均衡、Leader 均衡、热点分片拆分（Split）与副本迁移/补齐，通过异步 Operator 状态机安全驱动成员变更，保证调度期间服务不中断。
+
+### 1.2 核心技术选型总览
+
+| 架构层次 | 核心技术方案 | 关键设计考量 |
+| :--- | :--- | :--- |
+| 开发语言与构建 | C++17 + CMake + Protobuf + GoogleTest | 与 `RaftKV` 保持同一工具链，直接复用 `common`、`net`、`rpc`、`raft` 基础组件 |
+| 网络与 RPC 层 | epoll (ET) 主从 Reactor + 自定义二进制帧 + Protobuf | 复用 `RaftKV` 二进制帧协议，支持长连接心跳与高并发 TSO 批量请求 |
+| 控制面共识层 | 内嵌 Raft Group（或独立 `MetadataStore` 状态机） | 保证 Store/Region 元数据与 TSO 租约强一致，避免控制面单点故障 |
+| 路由索引结构 | 内存有序区间映射（`std::map` / B+ 树区间索引）+ 读写锁 | 支撑代理层高频路由拉取与心跳并发更新，保证区间不重叠、无空洞 |
+| 调度编排模型 | Strategy Checker + Operator 异步有限状态机 | 将复杂的副本迁移拆解为原子可控步骤，支持超时取消与冲突互斥 |
+
+---
+
+## 2. 整体分层架构与线程模型
+
+### 2.1 系统分层架构
+
+```text
++-------------------------------------------------------------------+
+|         下游: RaftProxy (拉取路由 / 申请 TSO)                        |
+|         上游: RaftKV Nodes (Store 心跳 / Region 心跳 / 接收指令)     |
++-------------------------------------------------------------------+
+                                  |  Custom Binary Frame + Protobuf
+                                  v
++-------------------------------------------------------------------+
+|  [Layer 1] 网络与异步 RPC 层 (复用 RaftKV net/rpc 模块)             |
++-------------------------------------------------------------------+
+                                  |
+         +------------------------+------------------------+
+         v                        v                        v
++------------------+   +--------------------+   +-------------------+
+| [Layer 2a]       |   | [Layer 2b]         |   | [Layer 2c]        |
+| TSO 授时引擎     |   | 路由与集群元数据    |   | 调度与编排引擎     |
+| - 物理+逻辑时间戳 |   | - Store 状态表     |   | - Balance Checker |
+| - 租约持久化     |   | - Region 区间索引   |   | - Split Checker   |
+| - 批量原子分配   |   | - 心跳合并更新      |   | - Operator 状态机 |
++------------------+   +--------------------+   +-------------------+
+         |                        |                        |
+         +------------------------+------------------------+
+                                  v
++-------------------------------------------------------------------+
+|  [Layer 3] 元数据持久化与共识层 (Raft Consensus + Snapshot)        |
++-------------------------------------------------------------------+
+```
+
+### 2.2 多线程模型与锁边界设计
+
+| 线程组 | 线程数量 | 职责范围 | 跨线程通信方式 |
+| :--- | :--- | :--- | :--- |
+| Reactor IO 线程池 | 1 + N | 接收 `RaftKV` 心跳、`RaftProxy` 路由查询与 TSO 请求 | 轻量请求直读内存路由/TSO；变更事件投递至 Raft Actor |
+| PD Raft Actor 线程 | 1 | 驱动控制面自身选主、元数据日志复制与状态机 Apply | MPSC 队列串行化元数据变更，无锁保护 Raft 核心状态 |
+| TSO 租约续期线程 | 1 | 定时向 Raft 组申请并持久化下一段物理时间窗口（如每 1s 续约 3s 窗口） | 原子变量发布最新可用时间窗口，分配路径仅做无锁/CAS 递增 |
+| 后台调度线程（Coordinator） | 1 | 定时扫描 `ClusterInfo`，运行各类 Scheduler 生成 `Operator`，在 Region 心跳响应中下发指令 | 持 `shared_lock` 扫描集群视图，Operator 队列独立加锁 |
+
+### 2.3 核心交互全链路时序
+
+#### 1. TSO 全局授时路径（高频无磁盘 IO）
+1. **租约预分配**：PD Leader 上任后，读取 Raft 中持久化的 `last_tso_window`，向 Raft 写入一条大于 `max(now_ms, last_tso_window)` 的新租约截止时间（例如推进 3 秒），提交后加载到内存原子状态。
+2. **高并发分配**：`RaftProxy` 发起 `GetTsoRequest(count)`，IO 线程直接对内存原子变量执行 `CAS` / 逻辑位累加，一次分配 `count` 个连续逻辑序号，**全程不走磁盘 `fsync`、不走 Raft 日志**。
+3. **窗口推进**：当物理时间接近当前租约窗口或逻辑计数器达到上限（如 `2^18`）时，后台线程异步推进下一个物理窗口并持久化。
+
+#### 2. Region 心跳与调度指令下发路径
+1. **心跳上报**：每个 Region 的 `RaftKV` Leader 周期性（如每 5s 或 Epoch 变化时）发送 `RegionHeartbeatRequest`，携带当前 `RegionEpoch`、副本列表 `Peers`、近似数据量 `approximate_size`、读写 QPS 与 Pending 副本信息。
+2. **元数据更新**：若 Epoch 更新或统计信息变化，PD 更新内存 `RoutingTable`（结构变化同步写 Raft 元数据），并推进关联的 `Operator` 状态机。
+3. **指令 piggyback 下发**：Coordinator 若为该 Region 生成了待执行指令（如 `TransferLeader`、`AddLearner`、`SplitRegion`），直接在 `RegionHeartbeatResponse` 中携带该指令返回，无需 PD 主动反连 `RaftKV`。
+
+---
+
+## 3. 核心模块详细设计
+
+### 3.1 集群与分片路由元数据（`ClusterInfo` & `RoutingTable`）
+
+- **Store 模型**：记录 `store_id`、监听地址 `address`、状态（`Up / Disconnected / Offline / Tombstone`）、容量统计（`capacity / available / used_size`）、Region 数量与最后心跳时间。
+- **Region 模型**：记录 `region_id`、键区间 `[start_key, end_key)`（空串代表负无穷/正无穷）、`RegionEpoch { conf_ver, version }`、`peers` 列表（含 `Voter / Learner` 角色）及当前 `leader_peer_id`。
+- **区间路由索引**：
+  - 使用按 `end_key` 排序的有序映射表（`std::map<std::string, RegionEntry>`，空串表示 `+∞` 哨兵），实现任意 `key` 的 $O(\log N)$ `LocateKey(key)` 与范围 `ScanRegions(start, end, limit)`。
+  - **Epoch 冲突防护**：每次 `Split` 递增 `version`，每次成员变更递增 `conf_ver`；心跳与代理查询严格校验 Epoch，拒绝陈旧覆盖。
+
+### 3.2 全局授时器（TSO）设计
+
+- **64 位时间戳编码**：
+  - 高 46 位：物理时间（毫秒级单调偏移，可支撑数千年）；
+  - 低 18 位：同一毫秒内的逻辑计数器（单毫秒最多分配 `262,144` 个时间戳）。
+- **单调性保障**：
+  - 每次系统启动或 PD Leader 切换，强制从持久化租约时间 `persisted_ts + 1ms` 起跳；
+  - 若发生系统时钟回拨（`system_clock < current_physical`），保持物理部分不变并借用逻辑位或等待窗口追平，确保全局绝对单调递增。
+
+### 3.3 调度器（Schedulers）与 Operator 状态机
+
+调度器与执行器解耦：**Scheduler 只负责“发现问题并生成计划（Operator）”**，**OperatorController 负责“限流、互斥与分步推进”**。
+
+- **内置调度策略**：
+  1. **ReplicaChecker（故障自愈）**：发现副本数不足 `max_replicas`（默认 3）或有副本处于 `Offline/Down` 超过阈值（如 30s），生成补副本或剔除故障副本的 `Operator`。
+  2. **BalanceLeaderScheduler（Leader 均衡）**：统计各 `Up` Store 的 Leader 数量/权重，将高负载节点的 Leader 迁移到低负载节点（生成 `TransferLeaderStep`）。
+  3. **BalanceRegionScheduler（容量均衡）**：结合 Store 已用空间与 Region 数量，将大节点上的 Region 副本迁移至空闲节点。
+  4. **HotRegion / SplitChecker（热点与大 Region 拆分）**：当 `approximate_size` 超过 `max_region_size`（如 64 MB）或 QPS 持续超限，下发 `AskSplit` 指令建议切分点。
+- **Operator 状态机步进示例（安全迁移副本）**：
+  - `Step 1`: `AddLearner(target_store)` → 等待心跳确认新副本已加入且日志追平；
+  - `Step 2`: `PromoteLearner(target_store)` → 升级为正式 `Voter`；
+  - `Step 3`（若原节点为 Leader）: `TransferLeader(other_voter)`；
+  - `Step 4`: `RemovePeer(source_store)` → 标记 Operator 完成。
+  - 同一 Region 同时只允许存在 1 个活跃 `Operator`，防止并发调度互相打架；超时未完成则自动取消并清理状态。
+
+---
+
+## 4. 核心 Protobuf 接口定义（`proto/pd.proto`）
+
+完整字段定义以 `proto/pd.proto` 为唯一来源，设计约束如下：
+
+| 契约组 | 消息 | 关键约束 |
+| :--- | :--- | :--- |
+| 元数据 | `Store`、`Region`、`Peer`、`RegionEpoch` | 枚举零值表示未指定；Region 使用 `[start_key, end_key)` |
+| TSO | `TsoRequest/Response` | 返回批量首时间戳，后续序号按 18 位逻辑空间连续分配 |
+| ID 分配 | `AllocIdRequest/Response` | 返回连续区间 `[first_id, first_id + count)` |
+| Store 心跳 | `StoreHeartbeatRequest/Response` | 上报容量、Region/Leader 数和读写 QPS |
+| Region 心跳 | `RegionHeartbeatRequest/Response` | 上报 Epoch、Leader、故障/待处理副本及负载统计 |
+| 调度 | `ChangePeerCmd`、`TransferLeaderCmd`、`SplitRegionCmd` | 通过响应中的 `schedule_cmd oneof` 单步下发 |
+| 路由 | `GetRegionRequest/Response`、`ScanRegionsRequest/Response` | 支持点查、范围扫描、分页和非 Leader 提示 |
+
+所有响应均包含 `error` 与 `leader_hint`。RPC 方法编号由
+`include/raftpd/common/pd_methods.h` 统一定义，当前使用 301-306。
+
+---
+
+## 5. 核心 C++ 接口抽象与工程目录结构
+
+### 5.1 推荐工程目录结构
+
+```text
+raftpd/
+├── CMakeLists.txt
+├── proto/
+│   └── pd.proto
+├── include/raftpd/
+│   ├── common/          # 复用或引用 RaftKV common (Status, Slice, Logger, Coding)
+│   ├── metadata/        # Store, Region, RoutingTable, MetadataStore (Raft-backed)
+│   ├── tso/             # TsoAllocator, LeaseManager
+│   ├── schedule/        # Scheduler 接口, Operator, OperatorController, Balance/Replica 策略
+│   └── server/          # PdServer, PdConfig, HeartbeatService
+├── src/                 # 对应实现
+├── tests/
+│   ├── unit/            # RoutingTable, TsoAllocator, Operator 状态机单元测试
+│   ├── sim/             # 模拟多 Store 心跳与调度收敛测试
+│   └── bench/           # TSO 高并发压测与路由查询压测
+└── scripts/             # 本地 3 节点 PD 集群启停脚本
+```
+
+### 5.2 关键解耦接口设计
+
+```cpp
+namespace raftpd {
+
+// 1. 路由表与元数据只读/更新接口
+class RoutingTable {
+ public:
+  virtual ~RoutingTable() = default;
+  virtual Status LocateKey(std::string_view key, RegionInfo* out) const = 0;
+  virtual Status ScanRegions(std::string_view start_key,
+                             std::string_view end_key,
+                             size_t limit,
+                             std::vector<RegionInfo>* out) const = 0;
+  virtual Status ApplyRegionHeartbeat(const proto::RegionHeartbeatRequest& req) = 0;
+  virtual Status ApplyRegionSplit(uint64_t source_region_id,
+                                  const proto::Region& left,
+                                  const proto::Region& right) = 0;
+};
+
+// 2. 调度策略抽象（插件化扩展各类均衡与修复策略）
+class Scheduler {
+ public:
+  virtual ~Scheduler() = default;
+  virtual std::string Name() const = 0;
+  virtual bool IsScheduleAllowed(const ClusterSnapshot& cluster) const = 0;
+  virtual std::vector<std::unique_ptr<Operator>> Schedule(
+      const ClusterSnapshot& cluster) = 0;
+};
+
+// 3. 单步调度动作抽象
+class OperatorStep {
+ public:
+  virtual ~OperatorStep() = default;
+  virtual bool IsFinished(const RegionInfo& region) const = 0;
+  virtual proto::RegionHeartbeatResponse BuildCommand(
+      const RegionInfo& region) const = 0;
+};
+
+}  // namespace raftpd
+```
+
+---
+
+## 6. 测试验证与故障注入方案
+
+| 测试场景 | 验证手段 | 必须满足的正确性不变量 |
+| :--- | :--- | :--- |
+| TSO 单调性与时钟回拨 | 模拟系统时钟回拨 5 秒 + 触发 PD Leader 强制切换 | 切换前后分配的所有 `(physical, logical)` 严格递增，零重复、零倒退 |
+| 区间路由完整性 | 连续触发 1,000 次随机 Split 与并发 `LocateKey` | 全键空间 `[ "", "" )` 始终连续覆盖、无空洞、无重叠 |
+| 节点宕机自动补副本 | 模拟 4 节点集群中 1 个 Store 心跳超时 `Offline` | `ReplicaChecker` 自动生成迁移 Operator，最终所有 Region 恢复 3 副本 |
+| 调度互斥与超时清理 | 对同一 Region 同时注入容量不均与 Leader 不均 | 同一时刻只允许 1 个活跃 Operator；卡死时超时取消不阻塞后续调度 |
+| 并发与内存安全 | 全量测试开启 ASan / UBSan / TSan | 零内存泄漏、零 Data Race |
+
+---
+
+## 7. 分阶段开发路线图
+
+| 阶段 | 里程碑名称 | 核心交付物 | 阶段验收标准 |
+| :--- | :--- | :--- | :--- |
+| M1 | 工程骨架与复用基座 | CMake 集成、复用 `net/rpc/raft` 模块、`pd.proto` 定义 | 空工程与 `pd.proto` 编译通过，Smoke Test 通过 |
+| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 |
+| M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 |
+| M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 |
+| M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 |
+| M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 |

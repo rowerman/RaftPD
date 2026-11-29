@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package raftpd.proto;
+
+// Store 生命周期状态。
+enum StoreState {
+  STORE_STATE_UNSPECIFIED = 0;
+  STORE_STATE_UP = 1;
+  STORE_STATE_DISCONNECTED = 2;
+  STORE_STATE_OFFLINE = 3;
+  STORE_STATE_TOMBSTONE = 4;
+}
+
+// 副本角色。
+enum PeerRole {
+  PEER_ROLE_UNSPECIFIED = 0;
+  PEER_ROLE_VOTER = 1;
+  PEER_ROLE_LEARNER = 2;
+}
+
+// 单步副本变更类型。
+enum ChangePeerType {
+  CHANGE_PEER_TYPE_UNSPECIFIED = 0;
+  CHANGE_PEER_TYPE_ADD_VOTER = 1;
+  CHANGE_PEER_TYPE_ADD_LEARNER = 2;
+  CHANGE_PEER_TYPE_PROMOTE_LEARNER = 3;
+  CHANGE_PEER_TYPE_REMOVE_PEER = 4;
+}
+
+message Peer {
+  uint64 id = 1;
+  uint64 store_id = 2;
+  PeerRole role = 3;
+}
+
+// 成员变更与分片变更分别递增，用于拒绝陈旧元数据。
+message RegionEpoch {
+  uint64 conf_ver = 1;
+  uint64 version = 2;
+}
+
+// Region 覆盖左闭右开键区间 [start_key, end_key)。
+message Region {
+  uint64 id = 1;
+  bytes start_key = 2;
+  bytes end_key = 3;
+  RegionEpoch epoch = 4;
+  repeated Peer peers = 5;
+}
+
+message Store {
+  uint64 id = 1;
+  string address = 2;
+  StoreState state = 3;
+  uint64 capacity_bytes = 4;
+  uint64 available_bytes = 5;
+}
+
+message TsoRequest {
+  uint32 count = 1;
+}
+
+// 返回批量分配的首个时间戳；后续序号按逻辑位连续递增。
+message TsoResponse {
+  uint64 physical_ms = 1;
+  uint64 logical = 2;
+  uint32 count = 3;
+  string error = 4;
+  string leader_hint = 5;
+}
+
+message AllocIdRequest {
+  uint32 count = 1;
+}
+
+// 返回连续 ID 区间 [first_id, first_id + count)。
+message AllocIdResponse {
+  uint64 first_id = 1;
+  uint32 count = 2;
+  string error = 3;
+  string leader_hint = 4;
+}
+
+message StoreHeartbeatRequest {
+  uint64 store_id = 1;
+  uint64 capacity_bytes = 2;
+  uint64 available_bytes = 3;
+  uint32 region_count = 4;
+  uint32 leader_count = 5;
+  uint64 write_qps = 6;
+  uint64 read_qps = 7;
+}
+
+message StoreHeartbeatResponse {
+  string error = 1;
+  string leader_hint = 2;
+}
+
+message RegionHeartbeatRequest {
+  Region region = 1;
+  Peer leader = 2;
+  repeated Peer down_peers = 3;
+  repeated Peer pending_peers = 4;
+  uint64 approximate_size_bytes = 5;
+  uint64 read_qps = 6;
+  uint64 write_qps = 7;
+}
+
+message ChangePeerCmd {
+  ChangePeerType type = 1;
+  Peer peer = 2;
+}
+
+message TransferLeaderCmd {
+  uint64 target_peer_id = 1;
+  uint64 target_store_id = 2;
+}
+
+message SplitRegionCmd {
+  bytes split_key = 1;
+  uint64 new_region_id = 2;
+  repeated uint64 new_peer_ids = 3;
+}
+
+message RegionHeartbeatResponse {
+  uint64 region_id = 1;
+  RegionEpoch target_epoch = 2;
+  oneof schedule_cmd {
+    ChangePeerCmd change_peer = 3;
+    TransferLeaderCmd transfer_leader = 4;
+    SplitRegionCmd split_region = 5;
+  }
+  string error = 6;
+  string leader_hint = 7;
+}
+
+message GetRegionRequest {
+  bytes key = 1;
+}
+
+message GetRegionResponse {
+  Region region = 1;
+  Peer leader = 2;
+  Store leader_store = 3;
+  string error = 4;
+  string leader_hint = 5;
+}
+
+// end_key 为空表示键空间末尾，结果为左闭右开区间。
+message ScanRegionsRequest {
+  bytes start_key = 1;
+  bytes end_key = 2;
+  uint32 limit = 3;
+}
+
+message ScanRegionsResponse {
+  repeated Region regions = 1;
+  bool has_more = 2;
+  string error = 3;
+  string leader_hint = 4;
+}
