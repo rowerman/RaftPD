@@ -182,6 +182,17 @@ target_link_libraries(raftpd_proto PUBLIC
   protobuf::libprotobuf
 )
 
+add_library(raftpd_metadata STATIC
+  src/metadata/routing_table.cc
+  src/metadata/store_registry.cc
+)
+target_link_libraries(raftpd_metadata PUBLIC
+  raftpd_build_options
+  raftpd_proto
+  raftkv_common
+)
+add_dependencies(raftpd_metadata raftkv_external)
+
 enable_testing()
 
 add_executable(pd_smoke_test tests/unit/pd_smoke_test.cc)
@@ -197,6 +208,22 @@ target_link_libraries(pd_proto_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(store_registry_test
+  tests/unit/store_registry_test.cc
+)
+target_link_libraries(store_registry_test PRIVATE
+  raftpd_metadata
+  GTest::gtest_main
+)
+
+add_executable(routing_table_test
+  tests/unit/routing_table_test.cc
+)
+target_link_libraries(routing_table_test PRIVATE
+  raftpd_metadata
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -205,7 +232,15 @@ if(ENABLE_TSAN)
   set_property(TARGET pd_proto_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET store_registry_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
+  set_property(TARGET routing_table_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
 add_test(NAME pd_proto_test COMMAND pd_proto_test)
+add_test(NAME store_registry_test COMMAND store_registry_test)
+add_test(NAME routing_table_test COMMAND routing_table_test)

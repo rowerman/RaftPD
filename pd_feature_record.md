@@ -35,7 +35,7 @@
 
 > **阶段目标**：在单机内存中先把 Store/Region 拓扑、区间二分查找与 Epoch 校验做扎实。
 
-### [ ] F1.1 `StoreRegistry` 节点状态管理
+### [x] F1.1 `StoreRegistry` 节点状态管理
 
 - **目标**：管理集群所有 `RaftKV` 节点的注册、地址映射、容量统计与离线判定。
 - **文件位置**：`include/raftpd/metadata/store_registry.h`、`src/metadata/store_registry.cc`
@@ -47,7 +47,7 @@
   - `MarkOffline(uint64_t store_id)`、`GetUpStores()`、`IsDisconnected(uint64_t store_id, SteadyTimePoint now, uint64_t max_downtime_ms)`。
 - **测试验收**：模拟 5 个节点注册与心跳更新，停掉其中 1 个节点超过阈值后验证其被准确识别为 `Disconnected`。
 
-### [ ] F1.2 `RoutingTable` 区间路由索引与防空洞校验
+### [x] F1.2 `RoutingTable` 区间路由索引与防空洞校验
 
 - **目标**：实现毫秒级 `LocateKey`、范围 `ScanRegions` 与分片 `Split` 更新，保证区间严格连续不重叠。
 - **文件位置**：`include/raftpd/metadata/routing_table.h`、`src/metadata/routing_table.cc`

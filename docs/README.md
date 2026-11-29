@@ -7,15 +7,47 @@
 | `tso` | 物理时间租约与批量时间戳分配 | RPC、服务端 | Raft、RaftKV `common` |
 | `schedule` | 调度策略、Operator 状态机与并发控制 | 服务端后台线程 | metadata、Protobuf |
 | `server` | 配置、RPC 注册和组件生命周期编排 | 入口程序 | `common`、`metadata`、`tso`、`schedule`、RaftKV `net/rpc` |
+| `proto` | 跨进程请求、响应和调度命令的数据契约 | 所有业务模块 | Protobuf 运行时 |
+| `tests` | 单元测试、仿真测试和性能测试 | 开发者、CI | 各模块公开接口 |
+
+## 当前状态
+
+| 阶段 | 状态 | 已完成内容 |
+| :--- | :--- | :--- |
+| P0 工程骨架 | 完成 | CMake、RaftKV 依赖、控制面协议、冒烟和协议测试 |
+| F1.1 StoreRegistry | 完成 | Store 注册、心跳统计、管理状态、离线判定和单元测试 |
+| F1.2 RoutingTable | 完成 | Region 索引、定位、扫描、Epoch 校验、原子 Split 和随机对拍 |
+| F1.3 ClusterInfo | 未开始 | 下一步提供统一共享锁和一致性快照 |
+
+## 构建与依赖
 
 工程默认使用 Debug 构建，依赖由共享 vcpkg 环境提供。RaftKV 通过
-`RAFTKV_SOURCE_DIR` 接入，默认值为同级的 `../KV-store`。构建命令：
+`RAFTKV_SOURCE_DIR` 接入，默认值为同级的 `../KV-store`。构建使用隔离的
+ExternalProject，只构建 `raftkv_common`、`raftkv_net`、`raftkv_proto`、
+`raftkv_rpc` 和 `raftkv_raft`，不会把 RaftKV 的测试注册到 RaftPD 的 CTest。
+
+Debug 构建和全量测试：
 
 ```bash
 cmake -S . -B build -G Ninja
-cmake --build build
+cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-`ENABLE_ASAN=ON` 和 `ENABLE_TSAN=ON` 必须使用独立构建目录且不能同时开启。
-各模块的边界和修改注意事项见对应目录中的 `README.md`。
+只测试受影响范围时使用 CTest 正则，例如：
+
+```bash
+ctest --test-dir build -R '^store_registry_test$' --output-on-failure
+```
+
+Release 和 sanitizer 构建必须使用独立目录：
+
+```bash
+cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build-asan -G Ninja -DENABLE_ASAN=ON
+cmake -S . -B build-tsan -G Ninja -DENABLE_TSAN=ON
+```
+
+`ENABLE_ASAN=ON` 和 `ENABLE_TSAN=ON` 不能同时开启。TSan 测试由 CMake 自动使用
+`setarch -R`，避免当前环境地址随机化导致运行时失败。各模块边界和修改注意事项见
+对应目录中的 `README.md`。

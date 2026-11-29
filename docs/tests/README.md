@@ -5,3 +5,24 @@
 - `bench`：TSO 和路由查询吞吐、延迟基准。
 
 修改注意：测试不得依赖固定端口或遗留临时目录；并发测试应可在 ASan/TSan 下复现。
+
+## 当前目标
+
+| 目标 | 覆盖范围 |
+| :--- | :--- |
+| `pd_smoke_test` | RaftKV 公共头文件、Protobuf 和基础静态库链接 |
+| `pd_proto_test` | 全部控制面消息及调度 oneof 的序列化往返 |
+| `store_registry_test` | Store 校验、注册、心跳、管理状态、排序和掉线阈值 |
+| `routing_table_test` | Region 定位、扫描、Epoch、原子 Split 和随机无重叠对拍 |
+
+## 执行方式
+
+修改后先运行受影响测试，例如：
+
+```bash
+ctest --test-dir build -R '^store_registry_test$' --output-on-failure
+```
+
+同时检查 Release、ASan/UBSan 和 TSan 时，先在独立的 `build-*` 目录配置，再对该目录
+执行相同的 CTest 正则。当前 F1.1 的四个配置均为 7/7 通过，F1.2 的四个配置均为 5/5
+通过。

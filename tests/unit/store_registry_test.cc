@@ -64,7 +64,7 @@ TEST(StoreRegistryTest, RejectsInvalidStoreMetadata) {
 
 TEST(StoreRegistryTest, UpsertPreservesRuntimeStateForExistingStore) {
   StoreRegistry registry;
-  const auto base = SteadyTimePoint{} + seconds(1000);
+  const auto base = std::chrono::steady_clock::now() + seconds(1);
 
   ASSERT_TRUE(registry
                   .UpsertStore(MakeStore(1, "127.0.0.1:9001"))
@@ -90,7 +90,7 @@ TEST(StoreRegistryTest, UpsertPreservesRuntimeStateForExistingStore) {
 
 TEST(StoreRegistryTest, HeartbeatUpdatesStatisticsAndRejectsRegression) {
   StoreRegistry registry;
-  const auto base = SteadyTimePoint{} + seconds(2000);
+  const auto base = std::chrono::steady_clock::now() + seconds(1);
 
   EXPECT_EQ(registry.UpdateHeartbeat(MakeHeartbeat(1), base).code(),
             raftkv::Code::kNotFound);
@@ -122,7 +122,7 @@ TEST(StoreRegistryTest, HeartbeatUpdatesStatisticsAndRejectsRegression) {
 
 TEST(StoreRegistryTest, HeartbeatRecoversDisconnectedButPreservesOffline) {
   StoreRegistry registry;
-  const auto base = SteadyTimePoint{} + seconds(3000);
+  const auto base = std::chrono::steady_clock::now() + seconds(1);
 
   proto::Store disconnected = MakeStore(1, "127.0.0.1:9001");
   disconnected.set_state(proto::STORE_STATE_DISCONNECTED);
@@ -177,7 +177,7 @@ TEST(StoreRegistryTest, MarkOfflineFiltersUpStoresAndRejectsTombstone) {
 
 TEST(StoreRegistryTest, DetectsDisconnectedStoreAfterThreshold) {
   StoreRegistry registry;
-  const auto base = SteadyTimePoint{} + seconds(4000);
+  const auto base = std::chrono::steady_clock::now() + seconds(1);
   for (uint64_t store_id = 1; store_id <= 5; ++store_id) {
     ASSERT_TRUE(registry
                     .UpsertStore(
