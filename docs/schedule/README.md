@@ -42,3 +42,13 @@
   已有该 Region Peer 的 Store。
 - 新 Peer 使用注入的 ID 分配回调；纯删除和健康检查不会消耗 Peer ID。
 - Down 超时阈值由上游心跳分类负责，Checker 只消费 `down_peers`。
+
+## BalanceSchedulers
+
+- `BalanceLeaderScheduler` 从 Region 快照实时统计各 Up Store 的 Leader 数，
+  在最大与最小差值超过容差时选择一个现有 Voter 执行 TransferLeader。
+- `BalanceRegionScheduler` 统计各 Store 的 Region Peer 数，通过
+  AddLearner → Promote → 可选 TransferLeader → RemovePeer 迁移一个副本。
+- 默认容差为 1；每次 Schedule 最多生成一个 Operator，由 Controller 统一限流。
+- 目标 Store 必须尚未承载该 Region；源 Peer 是 Leader 时删除前先迁移 Leader。
+- Region 调度通过注入的 Peer ID 分配器创建新副本。

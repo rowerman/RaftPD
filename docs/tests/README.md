@@ -22,6 +22,7 @@
 | `operator_test` | 四步副本迁移、步骤跳过、Split、超时及非法操作检查 |
 | `operator_controller_test` | Region 互斥、容量限制、完成清理、超时重提和 16 线程竞争 |
 | `replica_checker_test` | Down 副本/Leader 替换、数量修复、目标选择、ID 失败和时钟 |
+| `balance_schedulers_test` | Leader 收敛、100 Region 容量收敛、容差和分配失败 |
 
 ## 执行方式
 
@@ -43,3 +44,5 @@ F4.2 的 `operator_controller_test` 四个配置均为 6/6 通过，相关 `oper
 同时通过。
 F4.3 的 `replica_checker_test` 四个配置均为 8/8 通过，相关 Controller 与 Operator
 测试同时通过。
+F4.4 的 `balance_schedulers_test` 四个配置均为 5/5 通过，相关 Controller 与
+Operator 测试同时通过。

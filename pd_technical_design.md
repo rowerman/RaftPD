@@ -160,6 +160,10 @@
   - 根据 `down_peers`、Voter 数和 `max_replicas` 选择替换、补齐或删除动作；
   - 新 Peer ID 通过注入回调分配，目标 Store 优先选择可用容量高且负载低的节点；
   - Down Leader 在删除前插入 TransferLeader，多余 Voter 只选择非 Leader 节点删除。
+- 已实现 Leader/Region 均衡调度器：
+  - 从一致 Region 快照实时统计 Store 负载，默认容差为 1；
+  - Leader 调度迁移现有 Voter，Region 调度通过 Add/Promote/可选 Transfer/Remove 迁移副本；
+  - 每次只生成一个 Operator，由 Controller 统一执行互斥与全局限流。
 
 ---
 
@@ -271,5 +275,5 @@ class OperatorStep {
 | M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3/F2.1/F2.2 完成 |
 | M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 进行中；F3.1/F3.2 完成 |
 | M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 进行中；F2.2 完成 |
-| M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 进行中；F4.1/F4.2/F4.3 完成 |
+| M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 进行中；F4.1/F4.2/F4.3/F4.4 完成 |
 | M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 | 未开始 |

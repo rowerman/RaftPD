@@ -25,6 +25,7 @@
 | F4.1 Operator | 完成 | 多步骤状态机、副本迁移、Leader 迁移、Split、超时和错误校验 |
 | F4.2 OperatorController | 完成 | Region 互斥、全局限流、完成清理、超时清理和并发测试 |
 | F4.3 ReplicaChecker | 完成 | Down 副本替换、数量修复、目标 Store 选择和安全迁移 |
+| F4.4 BalanceSchedulers | 完成 | Leader/Region 负载统计、容差控制、单步迁移和 100 Region 收敛 |
 
 ## 构建与依赖
 

@@ -166,12 +166,15 @@
 - **安全边界**：Down Leader 先迁移再删除；多余 Voter 只删除非 Leader；数量已超标时不再补副本。
 - **验证结果**：Debug、Release、ASan/UBSan、TSan 下 8/8 通过。
 
-### [ ] F4.4 `BalanceLeaderScheduler` 与 `BalanceRegionScheduler`
+### [x] F4.4 `BalanceLeaderScheduler` 与 `BalanceRegionScheduler`
 
 - **目标**：周期性检测 Store 间的 Leader 数量倾斜与存储容量倾斜，生成平滑迁移计划。
 - **文件位置**：`include/raftpd/schedule/balance_schedulers.h`、`src/schedule/balance_schedulers.cc`
 - **核心算法**：计算各 `Up` Store 的 Leader/Region 负载得分，仅当 `max_score - min_score > kBalanceTolerance` 时才生成迁移，防止无效抖动（Oscillation）。
 - **测试验收**：构造 100 个 Region 全部集中在 Store 1 的极端倾斜集群，运行调度器若干轮后验证 Leader 与 Region 均匀分布到 3 个 Store。
+- **实现状态**：从 Region 快照实时统计负载，每次生成一个迁移 Operator，默认容差为 1。
+- **安全边界**：Leader 迁移只使用现有 Voter；Region 迁移排除已承载目标的 Store，源 Leader 删除前先 TransferLeader。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 5/5 通过，100 Region 收敛到 34/33/33。
 
 ### [ ] F4.5 `SplitChecker` 大分片拆分建议
 
