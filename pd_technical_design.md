@@ -100,6 +100,10 @@
     - 空查询键从最小右端点开始，非空查询键使用右端点下界并跳过相等端点；
     - 普通心跳只更新同一 Range，范围变化必须调用原子 `ApplySplit`；
     - Split 子 Region 要求边界连续、版本递增、配置版本不变、Store 集合一致。
+- 已实现 `ClusterInfo`：
+  - 组合 Store 与 Region 元数据，用一把 `std::shared_mutex` 统一读写边界；
+  - `ClusterSnapshot` 包含排序后的 UP Store 和完整 Region 拷贝，调度器不持有内部引用；
+  - `TakeScheduleSnapshot` 在同一共享锁内生成组合视图，初始化空表返回空快照。
 
 ### 3.2 全局授时器（TSO）设计
 
@@ -232,7 +236,7 @@ class OperatorStep {
 | 阶段 | 里程碑名称 | 核心交付物 | 阶段验收标准 | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
 | M1 | 工程骨架与复用基座 | CMake 集成、复用 `net/rpc/raft` 模块、`pd.proto` 定义 | 空工程与 `pd.proto` 编译通过，Smoke Test 通过 | 完成 |
-| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2 完成 |
+| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3 完成 |
 | M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 未开始 |
 | M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 未开始 |
 | M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 未开始 |

@@ -17,7 +17,7 @@
 | P0 工程骨架 | 完成 | CMake、RaftKV 依赖、控制面协议、冒烟和协议测试 |
 | F1.1 StoreRegistry | 完成 | Store 注册、心跳统计、管理状态、离线判定和单元测试 |
 | F1.2 RoutingTable | 完成 | Region 索引、定位、扫描、Epoch 校验、原子 Split 和随机对拍 |
-| F1.3 ClusterInfo | 未开始 | 下一步提供统一共享锁和一致性快照 |
+| F1.3 ClusterInfo | 完成 | 统一读写锁、元数据查询与更新、独立调度快照和并发测试 |
 
 ## 构建与依赖
 

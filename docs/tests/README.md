@@ -14,6 +14,7 @@
 | `pd_proto_test` | 全部控制面消息及调度 oneof 的序列化往返 |
 | `store_registry_test` | Store 校验、注册、心跳、管理状态、排序和掉线阈值 |
 | `routing_table_test` | Region 定位、扫描、Epoch、原子 Split 和随机无重叠对拍 |
+| `cluster_info_test` | 统一锁接口、快照隔离、Store/Region 组合查询和并发更新 |
 
 ## 执行方式
 
@@ -25,4 +26,5 @@ ctest --test-dir build -R '^store_registry_test$' --output-on-failure
 
 同时检查 Release、ASan/UBSan 和 TSan 时，先在独立的 `build-*` 目录配置，再对该目录
 执行相同的 CTest 正则。当前 F1.1 的四个配置均为 7/7 通过，F1.2 的四个配置均为 5/5
-通过。
+通过；F1.3 的 `cluster_info_test` 四个配置均为 4/4 通过，受影响三个 CTest 目标也
+全部通过。

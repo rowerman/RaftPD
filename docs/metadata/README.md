@@ -6,7 +6,7 @@
 - 下游依赖：`common`、Protobuf、RaftKV `raft` 与存储抽象。
 - 修改注意：路由更新必须保持区间连续且不重叠；旧 Epoch 不得覆盖新元数据。
 
-当前已完成 `StoreRegistry` 和 `RoutingTable`；`ClusterInfo` 和 Raft 元数据状态机尚未实现。
+当前已完成 `StoreRegistry`、`RoutingTable` 和 `ClusterInfo`；Raft 元数据状态机尚未实现。
 
 ## StoreInfo
 
@@ -57,9 +57,29 @@
   Store 集合一致且 Peer ID 互不冲突。
 - `RoutingTable` 不持锁，失败路径不会留下部分索引更新。
 
-## F1.3 开始时的边界
+## ClusterSnapshot
+
+| 字段 | 含义 |
+| :--- | :--- |
+| `stores` | 当前所有 `UP` Store 的排序快照 |
+| `regions` | 当前完整 Region 路由视图 |
+
+快照中的对象全部为独立拷贝，调度线程可以在释放共享锁后使用，不会持有内部容器元素。
+
+## ClusterInfo
+
+- 组合 `StoreRegistry` 与 `RoutingTable`，并持有一把 `std::shared_mutex` 作为唯一并发
+  访问边界；读取使用 `shared_lock`，更新使用 `unique_lock`。
+- `UpsertStore`、`UpdateStoreHeartbeat`、`MarkStoreOffline` 转发 Store 更新；
+  `GetStore`、`GetUpStores`、`IsStoreDisconnected` 在共享锁内生成查询结果。
+- `UpdateRegion` 和 `SplitRegion` 分别转发 Region 心跳合并与原子 Split；
+  `LocateKey` 和 `ScanRegions` 在共享锁内查询路由。
+- `TakeScheduleSnapshot` 在同一共享锁内读取 Store 与 Region，返回独立
+  `ClusterSnapshot`。初始 Region 表为空时返回成功和空视图，其他扫描错误原样传播。
+
+## 模块边界
 
 - `StoreRegistry` 只负责 Store；`RoutingTable` 只负责 Region。
 - `RoutingTable` 负责 Region 元数据、区间索引和 Epoch，不直接修改 Store 表。
-- 两者需要组合查询时，由 `ClusterInfo` 在统一锁边界内编排，不能通过全局变量或
+- 两者需要组合查询时，只能由 `ClusterInfo` 在统一锁边界内编排，不能通过全局变量或
   直接访问彼此的私有容器建立隐式耦合。

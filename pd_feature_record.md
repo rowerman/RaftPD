@@ -62,7 +62,7 @@
   - `ApplySplit(uint64_t source_id, const proto::Region& left, const proto::Region& right)`。
 - **测试验收**：随机执行 1,000 次区间分裂与 10,000 次 `LocateKey`，与暴力线性扫描结果 100% 对拍一致，验证无重叠、无空洞。
 
-### [ ] F1.3 `ClusterSnapshot` 线程安全视图封装
+### [x] F1.3 `ClusterSnapshot` 线程安全视图封装
 
 - **目标**：利用 `std::shared_mutex` 为调度器和 RPC 查询提供一致性集群快照，隔离读写锁竞争。
 - **文件位置**：`include/raftpd/metadata/cluster_info.h`、`src/metadata/cluster_info.cc`
