@@ -19,3 +19,14 @@
 - RemovePeer 禁止删除当前 Leader，调用方必须先完成 TransferLeader。
 - `IsTimeout(now)` 只判断尚未完成的 Operator；超时清理由后续
   `OperatorController` 负责。
+
+## OperatorController
+
+- Controller 使用互斥锁保护 Region 到 Operator 的映射，保证同一 Region 同时
+  最多存在一个未完成 Operator。
+- `max_pending_operators` 限制全局在途数量；达到上限时 `AddOperator` 返回可重试的
+  `Timeout`。
+- `Dispatch` 按 Region ID 查找并推进 Operator，完成后立即释放，不占用后续容量。
+- `PruneExpired(now)` 删除全部超时 Operator 并返回删除数量。
+- 所有状态修改均在 Controller 锁内完成，`Operator` 本身保持单线程状态机语义。
+- 锁内只执行内存状态机操作，不调用持久化、网络或用户回调。

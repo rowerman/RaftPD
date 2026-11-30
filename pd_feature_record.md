@@ -143,7 +143,7 @@
 - **安全边界**：拒绝错误 Region、缺失目标 Peer 和删除当前 Leader；Split 支持拆分键离开原区间或 Region ID 变化两种完成信号。
 - **验证结果**：Debug、Release、ASan/UBSan、TSan 下 7/7 通过。
 
-### [ ] F4.2 `OperatorController` 并发控制与限流器
+### [x] F4.2 `OperatorController` 并发控制与限流器
 
 - **目标**：管理全集群在途 Operator，保证同一 Region 互斥执行并限制并发调度速率，避免调度风暴。
 - **文件位置**：`include/raftpd/schedule/operator_controller.h`、`src/schedule/operator_controller.cc`
@@ -152,6 +152,9 @@
   - `Dispatch(const RegionInfo& region, proto::RegionHeartbeatResponse* resp)`；
   - `PruneExpired(SteadyTimePoint now)`。
 - **测试验收**：向同一 Region 连续提交 2 个 Operator，验证第 2 个被拒绝；超时后清理再提交成功。
+- **实现状态**：单一互斥锁保护 Region 表与全局容量，Dispatch 完成后立即释放 Operator。
+- **并发边界**：重复 Region 优先返回 `InvalidArgument`，容量耗尽返回 `Timeout`；Prune 批量删除全部超时项。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 6/6 通过，16 线程同 Region 竞争仅一个提交成功。
 
 ### [ ] F4.3 `ReplicaChecker` 故障副本自愈策略
 

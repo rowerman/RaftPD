@@ -152,6 +152,10 @@
   - 已完成步骤自动跳过，未完成步骤支持按心跳周期重复下发；
   - Split 使用拆分键离开原区间或 Region ID 变化作为完成信号；
   - RemovePeer 禁止删除当前 Leader，超时判断与清理责任分离。
+- 已实现 `OperatorController`：
+  - 使用单一互斥锁保证同一 Region 只有一个在途 Operator；
+  - 全局 `max_pending_operators` 限制调度风暴，完成后立即释放容量；
+  - `PruneExpired` 单次遍历清理全部超时 Operator。
 
 ---
 
@@ -263,5 +267,5 @@ class OperatorStep {
 | M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3/F2.1/F2.2 完成 |
 | M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 进行中；F3.1/F3.2 完成 |
 | M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 进行中；F2.2 完成 |
-| M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 进行中；F4.1 完成 |
+| M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 进行中；F4.1/F4.2 完成 |
 | M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 | 未开始 |

@@ -23,6 +23,7 @@
 | F3.1 LeaseManager | 完成 | 物理时间预租约、持久化续约、时钟回拨保护和并发测试 |
 | F3.2 TsoAllocator | 完成 | 64 位打包状态、CAS 批量分配、租约边界和 100 万次并发调用测试 |
 | F4.1 Operator | 完成 | 多步骤状态机、副本迁移、Leader 迁移、Split、超时和错误校验 |
+| F4.2 OperatorController | 完成 | Region 互斥、全局限流、完成清理、超时清理和并发测试 |
 
 ## 构建与依赖
 
