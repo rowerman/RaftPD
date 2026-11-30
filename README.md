@@ -9,6 +9,7 @@ RaftPD 是面向 RaftKV 的分布式集群控制面，负责 Store/Region 元数
 - P1.1 `StoreRegistry`：已完成。
 - P1.2 `RoutingTable`：已完成。
 - P1.3 `ClusterInfo`：已完成。
+- P2.1 `MetadataStateMachine`：已完成。
 
 ## 文档
 

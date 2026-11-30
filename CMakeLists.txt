@@ -184,6 +184,7 @@ target_link_libraries(raftpd_proto PUBLIC
 
 add_library(raftpd_metadata STATIC
   src/metadata/cluster_info.cc
+  src/metadata/metadata_state_machine.cc
   src/metadata/routing_table.cc
   src/metadata/store_registry.cc
 )
@@ -233,6 +234,14 @@ target_link_libraries(cluster_info_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(metadata_state_machine_test
+  tests/unit/metadata_state_machine_test.cc
+)
+target_link_libraries(metadata_state_machine_test PRIVATE
+  raftpd_metadata
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -250,6 +259,10 @@ if(ENABLE_TSAN)
   set_property(TARGET cluster_info_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET metadata_state_machine_test
+    PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -257,3 +270,6 @@ add_test(NAME pd_proto_test COMMAND pd_proto_test)
 add_test(NAME store_registry_test COMMAND store_registry_test)
 add_test(NAME routing_table_test COMMAND routing_table_test)
 add_test(NAME cluster_info_test COMMAND cluster_info_test)
+add_test(NAME metadata_state_machine_test
+  COMMAND metadata_state_machine_test
+)

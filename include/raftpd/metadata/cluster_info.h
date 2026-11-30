@@ -19,6 +19,12 @@ struct ClusterSnapshot {
   std::vector<RegionInfo> regions;
 };
 
+// 状态机快照使用的完整元数据视图。
+struct MetadataView {
+  std::vector<StoreInfo> stores;
+  std::vector<RegionInfo> regions;
+};
+
 // 为 Store 与 Region 元数据提供统一读写锁边界。
 class ClusterInfo {
  public:
@@ -64,6 +70,13 @@ class ClusterInfo {
   // 在共享锁内生成独立的调度视图。
   raftkv::Status TakeScheduleSnapshot(
       ClusterSnapshot* out) const;
+
+  // 导出状态机恢复所需的全部元数据。
+  raftkv::Status TakeMetadataView(MetadataView* out) const;
+
+  // 事务式替换全部元数据；Store 心跳时间重置为 now。
+  raftkv::Status ReplaceMetadata(const MetadataView& metadata,
+                                 SteadyTimePoint now);
 
  private:
   mutable std::shared_mutex mutex_;

@@ -77,6 +77,20 @@ bool FindLeaderPeer(const proto::Region& region,
   return false;
 }
 
+bool ValidLeader(const proto::Region& region, uint64_t peer_id,
+                 uint64_t store_id) {
+  if (peer_id == 0 || store_id == 0) {
+    return false;
+  }
+  for (const proto::Peer& peer : region.peers()) {
+    if (peer.id() == peer_id) {
+      return peer.store_id() == store_id &&
+             peer.role() == proto::PEER_ROLE_VOTER;
+    }
+  }
+  return false;
+}
+
 bool FindVoterByStore(const proto::Region& region, uint64_t store_id,
                       uint64_t* peer_id) {
   for (const proto::Peer& peer : region.peers()) {
@@ -295,6 +309,62 @@ raftkv::Status RoutingTable::ApplySplit(
   return raftkv::Status::OK();
 }
 
+raftkv::Status RoutingTable::LoadRegions(
+    std::vector<RegionInfo> regions) {
+  std::sort(regions.begin(), regions.end(),
+            [](const RegionInfo& lhs, const RegionInfo& rhs) {
+              return lhs.meta.start_key() <
+                     rhs.meta.start_key();
+            });
+
+  std::map<std::string, uint64_t, EndKeyLess> loaded_index;
+  std::unordered_map<uint64_t, RegionInfo> loaded_regions;
+  loaded_regions.reserve(regions.size());
+  bool first = true;
+  std::string previous_end;
+  for (RegionInfo& info : regions) {
+    if (!ValidRegion(info.meta) ||
+        !ValidLeader(info.meta, info.leader_peer_id,
+                     info.leader_store_id)) {
+      return raftkv::Status::InvalidArgument(
+          "invalid region in snapshot");
+    }
+    if (first) {
+      if (!info.meta.start_key().empty()) {
+        return raftkv::Status::InvalidArgument(
+            "region snapshot must start at the key space beginning");
+      }
+      first = false;
+    } else if (info.meta.start_key() != previous_end) {
+      return raftkv::Status::InvalidArgument(
+          "region snapshot has a gap or overlap");
+    }
+    previous_end = info.meta.end_key();
+
+    const uint64_t region_id = info.meta.id();
+    const std::string end_key = info.meta.end_key();
+    if (!loaded_regions
+             .emplace(region_id, std::move(info))
+             .second) {
+      return raftkv::Status::InvalidArgument(
+          "duplicate region id in snapshot");
+    }
+    if (!loaded_index.emplace(end_key, region_id).second) {
+      return raftkv::Status::InvalidArgument(
+          "duplicate region end key in snapshot");
+    }
+  }
+  if (!regions.empty() && !previous_end.empty()) {
+    return raftkv::Status::InvalidArgument(
+        "region snapshot must cover the key space end");
+  }
+
+  // 完整覆盖校验通过后一次性发布新索引。
+  end_key_to_region_id_.swap(loaded_index);
+  regions_.swap(loaded_regions);
+  return raftkv::Status::OK();
+}
+
 raftkv::Status RoutingTable::LocateKey(
     std::string_view key,
     RegionInfo* out) const {
@@ -334,7 +404,8 @@ raftkv::Status RoutingTable::ScanRegions(
   }
   out->clear();
   if (limit == 0) {
-    return raftkv::Status::InvalidArgument("scan limit must be positive");
+    return raftkv::Status::InvalidArgument(
+        "scan limit must be positive");
   }
 
   const std::string start(start_key);
@@ -352,19 +423,22 @@ raftkv::Status RoutingTable::ScanRegions(
     ++index_it;
   }
   if (index_it == end_key_to_region_id_.end()) {
-    return raftkv::Status::NotFound("scan start is outside all regions");
+    return raftkv::Status::NotFound(
+        "scan start is outside all regions");
   }
   const auto first_it = regions_.find(index_it->second);
   if (first_it == regions_.end() ||
       first_it->second.meta.start_key() > start) {
-    return raftkv::Status::NotFound("scan start is outside all regions");
+    return raftkv::Status::NotFound(
+        "scan start is outside all regions");
   }
 
   while (index_it != end_key_to_region_id_.end() &&
          out->size() < limit) {
     const auto region_it = regions_.find(index_it->second);
     if (region_it == regions_.end()) {
-      return raftkv::Status::Corruption("region index is inconsistent");
+      return raftkv::Status::Corruption(
+          "region index is inconsistent");
     }
     if (!end.empty() &&
         region_it->second.meta.start_key() >= end) {

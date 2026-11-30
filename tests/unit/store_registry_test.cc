@@ -221,5 +221,48 @@ TEST(StoreRegistryTest, GetStoreValidatesArguments) {
   EXPECT_EQ(registry.GetStore(2, &info).code(), raftkv::Code::kNotFound);
 }
 
+TEST(StoreRegistryTest, ExportsAndLoadsAllStoreStates) {
+  StoreRegistry source;
+  const auto heartbeat_time =
+      std::chrono::steady_clock::now() +
+      seconds(1);
+  ASSERT_TRUE(source
+                  .UpsertStore(MakeStore(2, "127.0.0.1:9002"))
+                  .ok());
+  ASSERT_TRUE(source
+                  .UpsertStore(MakeStore(1, "127.0.0.1:9001"))
+                  .ok());
+  ASSERT_TRUE(
+      source.UpdateHeartbeat(MakeHeartbeat(2), heartbeat_time).ok());
+  ASSERT_TRUE(source.MarkOffline(2).ok());
+
+  const std::vector<StoreInfo> exported = source.GetAllStores();
+  ASSERT_EQ(exported.size(), 2U);
+  EXPECT_EQ(exported[0].meta.id(), 1U);
+  EXPECT_EQ(exported[0].meta.state(), proto::STORE_STATE_UP);
+  EXPECT_EQ(exported[1].meta.id(), 2U);
+  EXPECT_EQ(exported[1].meta.state(), proto::STORE_STATE_OFFLINE);
+  EXPECT_EQ(exported[1].region_count, 20U);
+
+  StoreRegistry restored;
+  const auto restore_time = heartbeat_time + seconds(10);
+  ASSERT_TRUE(
+      restored.LoadStores(exported, restore_time).ok());
+  StoreInfo restored_store;
+  ASSERT_TRUE(restored.GetStore(1, &restored_store).ok());
+  EXPECT_EQ(restored_store.last_heartbeat, restore_time);
+  ASSERT_TRUE(restored.GetStore(2, &restored_store).ok());
+  EXPECT_EQ(restored_store.meta.state(), proto::STORE_STATE_OFFLINE);
+  EXPECT_EQ(restored_store.region_count, 20U);
+  EXPECT_EQ(restored_store.last_heartbeat, restore_time);
+
+  std::vector<StoreInfo> duplicate = exported;
+  duplicate.push_back(exported[0]);
+  EXPECT_EQ(restored.LoadStores(duplicate, restore_time).code(),
+            raftkv::Code::kInvalidArgument);
+  ASSERT_TRUE(restored.GetStore(2, &restored_store).ok());
+  EXPECT_EQ(restored_store.meta.id(), 2U);
+}
+
 }  // namespace
 }  // namespace raftpd

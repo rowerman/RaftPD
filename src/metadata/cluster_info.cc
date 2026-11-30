@@ -95,4 +95,46 @@ raftkv::Status ClusterInfo::TakeScheduleSnapshot(
   return raftkv::Status::OK();
 }
 
+raftkv::Status ClusterInfo::TakeMetadataView(
+    MetadataView* out) const {
+  if (out == nullptr) {
+    return raftkv::Status::InvalidArgument(
+        "metadata view output is null");
+  }
+
+  std::shared_lock<std::shared_mutex> lock(mutex_);
+  MetadataView view;
+  view.stores = store_registry_.GetAllStores();
+  const raftkv::Status status = routing_table_.ScanRegions(
+      "", "", std::numeric_limits<size_t>::max(), &view.regions);
+  if (!status.ok() && status.code() != raftkv::Code::kNotFound) {
+    return status;
+  }
+
+  *out = std::move(view);
+  return raftkv::Status::OK();
+}
+
+raftkv::Status ClusterInfo::ReplaceMetadata(
+    const MetadataView& metadata,
+    SteadyTimePoint now) {
+  StoreRegistry loaded_stores;
+  raftkv::Status status =
+      loaded_stores.LoadStores(metadata.stores, now);
+  if (!status.ok()) {
+    return status;
+  }
+
+  RoutingTable loaded_regions;
+  status = loaded_regions.LoadRegions(metadata.regions);
+  if (!status.ok()) {
+    return status;
+  }
+
+  std::unique_lock<std::shared_mutex> lock(mutex_);
+  store_registry_ = std::move(loaded_stores);
+  routing_table_ = std::move(loaded_regions);
+  return raftkv::Status::OK();
+}
+
 }  // namespace raftpd

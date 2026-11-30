@@ -40,6 +40,13 @@ class StoreRegistry {
   // 返回所有 UP Store 的排序快照。
   std::vector<StoreInfo> GetUpStores() const;
 
+  // 返回全部 Store 的排序快照。
+  std::vector<StoreInfo> GetAllStores() const;
+
+  // 事务式加载持久化 Store；心跳时间统一设置为 now。
+  raftkv::Status LoadStores(std::vector<StoreInfo> stores,
+                            SteadyTimePoint now);
+
   // 判断 Store 是否超过心跳阈值。
   bool IsDisconnected(uint64_t store_id, SteadyTimePoint now,
                       uint64_t max_downtime_ms) const;

@@ -6,7 +6,8 @@
 - 下游依赖：`common`、Protobuf、RaftKV `raft` 与存储抽象。
 - 修改注意：路由更新必须保持区间连续且不重叠；旧 Epoch 不得覆盖新元数据。
 
-当前已完成 `StoreRegistry`、`RoutingTable` 和 `ClusterInfo`；Raft 元数据状态机尚未实现。
+当前已完成 `StoreRegistry`、`RoutingTable`、`ClusterInfo` 和
+`MetadataStateMachine`。
 
 ## StoreInfo
 
@@ -29,6 +30,8 @@
 - `MarkOffline` 将 Store 置为 `OFFLINE`，未知 Store 返回 `NotFound`，
   `TOMBSTONE` 禁止回退，重复标记是幂等成功。
 - `GetUpStores` 只返回状态为 `UP` 的 Store 快照，并按 Store ID 排序。
+- `GetAllStores` 返回包含 `DISCONNECTED/OFFLINE/TOMBSTONE` 的全量排序快照。
+- `LoadStores` 校验全部条目后在临时表中构建索引；恢复时统一把心跳时间设置为加载时刻。
 - `IsDisconnected` 对显式 `DISCONNECTED` 返回真；对 `UP` Store 仅在心跳时差严格
   大于阈值时返回真；`OFFLINE/TOMBSTONE` 和未知 Store 返回假。
 - `GetStore` 返回指定 Store 的拷贝，未知 ID 或空输出指针返回错误。
@@ -55,6 +58,7 @@
   高 Epoch 也不能通过普通心跳修改 Range。
 - `ApplySplit` 原子替换源 Region；子 Region 必须边界连续、版本递增、配置版本不变、
   Store 集合一致且 Peer ID 互不冲突。
+- `LoadRegions` 校验 Region/Leader、ID 唯一性和完整键空间覆盖，全部通过后才替换索引。
 - `RoutingTable` 不持锁，失败路径不会留下部分索引更新。
 
 ## ClusterSnapshot
@@ -76,6 +80,18 @@
   `LocateKey` 和 `ScanRegions` 在共享锁内查询路由。
 - `TakeScheduleSnapshot` 在同一共享锁内读取 Store 与 Region，返回独立
   `ClusterSnapshot`。初始 Region 表为空时返回成功和空视图，其他扫描错误原样传播。
+- `TakeMetadataView` 导出包含全部 Store 的 `MetadataView`，供 Raft 状态机生成快照。
+- `ReplaceMetadata` 先构建并校验新的 Store/Region 状态，再在独占锁内整体替换。
+
+## MetadataStateMachine
+
+- 实现 `raftkv::StateMachine`，按日志索引顺序应用 `PutStore`、`PutRegion`、
+  `SplitRegion`、`AllocIdBatch` 和 `UpdateTsoLease`。
+- Raft 日志承担 WAL；快照保存全部 Store、Region、`last_applied_index`、
+  `next_alloc_id` 和 `last_tso_physical_ms`。
+- 旧日志索引直接幂等成功；命令校验或应用失败时不推进应用水位。
+- 快照文件包含魔数、版本、Payload 长度和 CRC32；加载时完整校验后才替换内存状态。
+- `SplitRegion` 是必要的结构变更命令，保证日志压缩后仍能恢复分裂路由。
 
 ## 模块边界
 

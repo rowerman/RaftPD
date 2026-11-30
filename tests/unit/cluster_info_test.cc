@@ -219,6 +219,53 @@ TEST(ClusterInfoTest, TakesDetachedScheduleSnapshots) {
   EXPECT_EQ(third.stores[0].meta.id(), 1U);
 }
 
+TEST(ClusterInfoTest, ExportsAndReplacesCompleteMetadataView) {
+  ClusterInfo source;
+  ASSERT_TRUE(source.UpsertStore(MakeStore(1)).ok());
+  ASSERT_TRUE(source.UpsertStore(MakeStore(2)).ok());
+  ASSERT_TRUE(source.MarkStoreOffline(2).ok());
+  const proto::Region full = MakeRegion(1, "", "", 1, 1000);
+  ASSERT_TRUE(source.UpdateRegion(
+                          MakeRegionHeartbeat(full, 1024, 100))
+                  .ok());
+  ASSERT_TRUE(source.SplitRegion(
+                         1, MakeRegion(2, "", "m", 2, 2000),
+                         MakeRegion(3, "m", "", 2, 3000))
+                  .ok());
+
+  MetadataView view;
+  ASSERT_TRUE(source.TakeMetadataView(&view).ok());
+  ASSERT_EQ(view.stores.size(), 2U);
+  ASSERT_EQ(view.regions.size(), 2U);
+  EXPECT_EQ(view.stores[1].meta.state(),
+            proto::STORE_STATE_OFFLINE);
+  EXPECT_EQ(source.TakeMetadataView(nullptr).code(),
+            raftkv::Code::kInvalidArgument);
+
+  ClusterInfo restored;
+  ASSERT_TRUE(restored.UpsertStore(MakeStore(9)).ok());
+  const auto restore_time =
+      std::chrono::steady_clock::now() +
+      std::chrono::seconds(1);
+  ASSERT_TRUE(restored.ReplaceMetadata(view, restore_time).ok());
+  StoreInfo store;
+  EXPECT_EQ(restored.GetStore(9, &store).code(),
+            raftkv::Code::kNotFound);
+  ASSERT_TRUE(restored.GetStore(2, &store).ok());
+  EXPECT_EQ(store.meta.state(), proto::STORE_STATE_OFFLINE);
+  EXPECT_EQ(store.last_heartbeat, restore_time);
+  RegionInfo region;
+  ASSERT_TRUE(restored.LocateKey("z", &region).ok());
+  EXPECT_EQ(region.meta.id(), 3U);
+
+  MetadataView broken = view;
+  broken.regions[0].meta.set_start_key("a");
+  EXPECT_EQ(restored.ReplaceMetadata(broken, restore_time).code(),
+            raftkv::Code::kInvalidArgument);
+  ASSERT_TRUE(restored.LocateKey("z", &region).ok());
+  EXPECT_EQ(region.meta.id(), 3U);
+}
+
 TEST(ClusterInfoTest, ConcurrentLocateHeartbeatAndSplit) {
   ClusterInfo cluster;
   for (uint64_t store_id = 1; store_id <= 3; ++store_id) {

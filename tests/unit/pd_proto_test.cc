@@ -221,6 +221,59 @@ TEST(PdProtoTest, RoutingRequestsAndResponsesRoundTrip) {
   EXPECT_TRUE(scan_response_copy.has_more());
 }
 
+TEST(PdProtoTest, MetadataCommandsAndSnapshotRoundTrip) {
+  proto::MetadataCommand put_store;
+  put_store.set_type(proto::METADATA_COMMAND_TYPE_PUT_STORE);
+  put_store.mutable_store()->set_id(91);
+  put_store.mutable_store()->set_address("127.0.0.1:9091");
+
+  proto::MetadataCommand split;
+  split.set_type(proto::METADATA_COMMAND_TYPE_SPLIT_REGION);
+  split.mutable_split_region()->set_source_id(91);
+  split.mutable_split_region()->mutable_left()->set_id(92);
+  split.mutable_split_region()->mutable_right()->set_id(93);
+
+  proto::MetadataCommand alloc;
+  alloc.set_type(proto::METADATA_COMMAND_TYPE_ALLOC_ID_BATCH);
+  alloc.mutable_alloc_id_batch()->set_first_id(1000);
+  alloc.mutable_alloc_id_batch()->set_count(100);
+
+  proto::MetadataCommand tso;
+  tso.set_type(proto::METADATA_COMMAND_TYPE_UPDATE_TSO_LEASE);
+  tso.mutable_update_tso_lease()->set_physical_ms(1700000000000ULL);
+
+  proto::MetadataSnapshot snapshot;
+  snapshot.set_last_applied_index(500);
+  snapshot.set_next_alloc_id(1100);
+  snapshot.set_last_tso_physical_ms(1700000000000ULL);
+  proto::MetadataStoreState* store = snapshot.add_stores();
+  store->mutable_store()->set_id(91);
+  store->set_region_count(20);
+  store->set_leader_count(8);
+  store->set_write_qps(100);
+  store->set_read_qps(200);
+
+  const proto::MetadataCommand put_store_copy = RoundTrip(put_store);
+  const proto::MetadataCommand split_copy = RoundTrip(split);
+  const proto::MetadataCommand alloc_copy = RoundTrip(alloc);
+  const proto::MetadataCommand tso_copy = RoundTrip(tso);
+  const proto::MetadataSnapshot snapshot_copy = RoundTrip(snapshot);
+
+  EXPECT_EQ(put_store_copy.type(),
+            proto::METADATA_COMMAND_TYPE_PUT_STORE);
+  EXPECT_EQ(put_store_copy.store().id(), 91U);
+  EXPECT_EQ(split_copy.split_region().source_id(), 91U);
+  EXPECT_EQ(split_copy.split_region().right().id(), 93U);
+  EXPECT_EQ(alloc_copy.alloc_id_batch().first_id(), 1000U);
+  EXPECT_EQ(alloc_copy.alloc_id_batch().count(), 100U);
+  EXPECT_EQ(tso_copy.update_tso_lease().physical_ms(),
+            1700000000000ULL);
+  EXPECT_EQ(snapshot_copy.last_applied_index(), 500U);
+  EXPECT_EQ(snapshot_copy.next_alloc_id(), 1100U);
+  ASSERT_EQ(snapshot_copy.stores_size(), 1);
+  EXPECT_EQ(snapshot_copy.stores(0).region_count(), 20U);
+}
+
 TEST(PdMethodsTest, MethodIdsAreUniqueAndStable) {
   const std::set<uint32_t> methods = {
       kPdGetTsoRpcMethod,       kPdAllocIdRpcMethod,

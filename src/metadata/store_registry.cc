@@ -1,15 +1,19 @@
 #include "raftpd/metadata/store_registry.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace raftpd {
+namespace {
 
-raftkv::Status StoreRegistry::UpsertStore(const proto::Store& store) {
+raftkv::Status ValidateStore(const proto::Store& store) {
   if (store.id() == 0) {
-    return raftkv::Status::InvalidArgument("store id must be non-zero");
+    return raftkv::Status::InvalidArgument(
+        "store id must be non-zero");
   }
   if (store.address().empty()) {
-    return raftkv::Status::InvalidArgument("store address must not be empty");
+    return raftkv::Status::InvalidArgument(
+        "store address must not be empty");
   }
   if (!proto::StoreState_IsValid(store.state()) ||
       store.state() == proto::STORE_STATE_UNSPECIFIED) {
@@ -18,6 +22,16 @@ raftkv::Status StoreRegistry::UpsertStore(const proto::Store& store) {
   if (store.available_bytes() > store.capacity_bytes()) {
     return raftkv::Status::InvalidArgument(
         "store available bytes exceed capacity");
+  }
+  return raftkv::Status::OK();
+}
+
+}  // namespace
+
+raftkv::Status StoreRegistry::UpsertStore(const proto::Store& store) {
+  const raftkv::Status status = ValidateStore(store);
+  if (!status.ok()) {
+    return status;
   }
 
   const auto it = stores_.find(store.id());
@@ -93,6 +107,45 @@ std::vector<StoreInfo> StoreRegistry::GetUpStores() const {
               return lhs.meta.id() < rhs.meta.id();
             });
   return stores;
+}
+
+std::vector<StoreInfo> StoreRegistry::GetAllStores() const {
+  std::vector<StoreInfo> stores;
+  stores.reserve(stores_.size());
+  for (const auto& entry : stores_) {
+    stores.push_back(entry.second);
+  }
+  std::sort(stores.begin(), stores.end(),
+            [](const StoreInfo& lhs, const StoreInfo& rhs) {
+              return lhs.meta.id() < rhs.meta.id();
+            });
+  return stores;
+}
+
+raftkv::Status StoreRegistry::LoadStores(
+    std::vector<StoreInfo> stores,
+    SteadyTimePoint now) {
+  std::unordered_map<uint64_t, StoreInfo> loaded;
+  loaded.reserve(stores.size());
+  for (StoreInfo& info : stores) {
+    const raftkv::Status status = ValidateStore(info.meta);
+    if (!status.ok()) {
+      return status;
+    }
+    if (!loaded
+             .emplace(info.meta.id(), std::move(info))
+             .second) {
+      return raftkv::Status::InvalidArgument(
+          "duplicate store id in snapshot");
+    }
+  }
+  for (auto& entry : loaded) {
+    entry.second.last_heartbeat = now;
+  }
+
+  // 全部条目校验完成后一次性替换，失败时保留原状态。
+  stores_ = std::move(loaded);
+  return raftkv::Status::OK();
 }
 
 bool StoreRegistry::IsDisconnected(

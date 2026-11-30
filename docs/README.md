@@ -18,6 +18,7 @@
 | F1.1 StoreRegistry | 完成 | Store 注册、心跳统计、管理状态、离线判定和单元测试 |
 | F1.2 RoutingTable | 完成 | Region 索引、定位、扫描、Epoch 校验、原子 Split 和随机对拍 |
 | F1.3 ClusterInfo | 完成 | 统一读写锁、元数据查询与更新、独立调度快照和并发测试 |
+| F2.1 MetadataStateMachine | 完成 | Raft 元数据命令、事务式恢复、CRC 快照和持久化测试 |
 
 ## 构建与依赖
 

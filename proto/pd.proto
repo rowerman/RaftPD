@@ -159,3 +159,55 @@ message ScanRegionsResponse {
   string error = 3;
   string leader_hint = 4;
 }
+
+// Raft 元数据日志命令类型。
+enum MetadataCommandType {
+  METADATA_COMMAND_TYPE_UNSPECIFIED = 0;
+  METADATA_COMMAND_TYPE_PUT_STORE = 1;
+  METADATA_COMMAND_TYPE_PUT_REGION = 2;
+  METADATA_COMMAND_TYPE_SPLIT_REGION = 3;
+  METADATA_COMMAND_TYPE_ALLOC_ID_BATCH = 4;
+  METADATA_COMMAND_TYPE_UPDATE_TSO_LEASE = 5;
+}
+
+message AllocIdBatch {
+  uint64 first_id = 1;
+  uint32 count = 2;
+}
+
+message UpdateTsoLease {
+  uint64 physical_ms = 1;
+}
+
+message SplitRegionCommand {
+  uint64 source_id = 1;
+  Region left = 2;
+  Region right = 3;
+}
+
+// 所有元数据修改都通过该命令写入 Raft 日志。
+message MetadataCommand {
+  MetadataCommandType type = 1;
+  Store store = 2;
+  RegionHeartbeatRequest region_heartbeat = 3;
+  SplitRegionCommand split_region = 4;
+  AllocIdBatch alloc_id_batch = 5;
+  UpdateTsoLease update_tso_lease = 6;
+}
+
+message MetadataStoreState {
+  Store store = 1;
+  uint32 region_count = 2;
+  uint32 leader_count = 3;
+  uint64 write_qps = 4;
+  uint64 read_qps = 5;
+}
+
+// 状态机快照；last_applied_index 用于继续应用后续 Raft 日志。
+message MetadataSnapshot {
+  uint64 last_applied_index = 1;
+  repeated MetadataStoreState stores = 2;
+  repeated RegionHeartbeatRequest regions = 3;
+  uint64 next_alloc_id = 4;
+  uint64 last_tso_physical_ms = 5;
+}

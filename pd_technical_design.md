@@ -104,6 +104,10 @@
   - 组合 Store 与 Region 元数据，用一把 `std::shared_mutex` 统一读写边界；
   - `ClusterSnapshot` 包含排序后的 UP Store 和完整 Region 拷贝，调度器不持有内部引用；
   - `TakeScheduleSnapshot` 在同一共享锁内生成组合视图，初始化空表返回空快照。
+- 已实现 `MetadataStateMachine`：
+  - Raft 日志承担 WAL，状态机顺序应用 Store、Region、Split、ID 号段和 TSO 租约命令；
+  - `MetadataView` 保存全部 Store 与 Region，`ReplaceMetadata` 完成事务式恢复；
+  - 快照包含应用水位、分配水位和 TSO 水位，并使用版本号、Payload 长度和 CRC32 校验。
 
 ### 3.2 全局授时器（TSO）设计
 
@@ -145,6 +149,7 @@
 | Region 心跳 | `RegionHeartbeatRequest/Response` | 上报 Epoch、Leader、故障/待处理副本及负载统计 |
 | 调度 | `ChangePeerCmd`、`TransferLeaderCmd`、`SplitRegionCmd` | 通过响应中的 `schedule_cmd oneof` 单步下发 |
 | 路由 | `GetRegionRequest/Response`、`ScanRegionsRequest/Response` | 支持点查、范围扫描、分页和非 Leader 提示 |
+| 元数据日志 | `MetadataCommand`、`SplitRegionCommand`、`MetadataSnapshot` | 命令类型显式编号；快照保存完整状态和三个水位 |
 
 所有响应均包含 `error` 与 `leader_hint`。RPC 方法编号由
 `include/raftpd/common/pd_methods.h` 统一定义，当前使用 301-306。
@@ -236,7 +241,7 @@ class OperatorStep {
 | 阶段 | 里程碑名称 | 核心交付物 | 阶段验收标准 | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
 | M1 | 工程骨架与复用基座 | CMake 集成、复用 `net/rpc/raft` 模块、`pd.proto` 定义 | 空工程与 `pd.proto` 编译通过，Smoke Test 通过 | 完成 |
-| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3 完成 |
+| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3/F2.1 完成 |
 | M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 未开始 |
 | M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 未开始 |
 | M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 未开始 |

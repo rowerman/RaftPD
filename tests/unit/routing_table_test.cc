@@ -305,6 +305,43 @@ TEST(RoutingTableTest, ValidatesArgumentsAndLeader) {
             raftkv::Code::kInvalidArgument);
 }
 
+TEST(RoutingTableTest, LoadsCompleteRegionSetAtomically) {
+  RoutingTable source;
+  const proto::Region full = MakeRegion(1, "", "");
+  ASSERT_TRUE(source.ApplyHeartbeat(MakeHeartbeat(full)).ok());
+  ASSERT_TRUE(source.ApplySplit(
+                         1, MakeSplitChild(full, 2, "", "m", 2000),
+                         MakeSplitChild(full, 3, "m", "", 3000))
+                  .ok());
+  const std::vector<RegionInfo> exported = GetAllRegions(source);
+  ASSERT_EQ(exported.size(), 2U);
+
+  RoutingTable restored;
+  ASSERT_TRUE(restored.LoadRegions(exported).ok());
+  RegionInfo region;
+  ASSERT_TRUE(restored.LocateKey("a", &region).ok());
+  EXPECT_EQ(region.meta.id(), 2U);
+  ASSERT_TRUE(restored.LocateKey("z", &region).ok());
+  EXPECT_EQ(region.meta.id(), 3U);
+
+  std::vector<RegionInfo> broken = exported;
+  broken[0].meta.set_start_key("a");
+  EXPECT_EQ(restored.LoadRegions(broken).code(),
+            raftkv::Code::kInvalidArgument);
+  ASSERT_TRUE(restored.LocateKey("z", &region).ok());
+  EXPECT_EQ(region.meta.id(), 3U);
+
+  std::vector<RegionInfo> invalid_leader = exported;
+  invalid_leader[0].leader_peer_id = 999999;
+  EXPECT_EQ(restored.LoadRegions(invalid_leader).code(),
+            raftkv::Code::kInvalidArgument);
+
+  ASSERT_TRUE(restored.LoadRegions({}).ok());
+  std::vector<RegionInfo> empty;
+  EXPECT_EQ(restored.ScanRegions("", "", 10, &empty).code(),
+            raftkv::Code::kNotFound);
+}
+
 TEST(RoutingTableTest, RandomSplitsMatchLinearLocate) {
   RoutingTable table;
   uint64_t next_region_id = 1;

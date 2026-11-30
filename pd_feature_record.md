@@ -75,7 +75,7 @@
 
 > **阶段目标**：让 PD 自身成为 3/5 节点强一致集群，Store/Region 元数据与 ID 永不丢失。
 
-### [ ] F2.1 `MetadataStateMachine`（基于 Raft 状态机接口）
+### [x] F2.1 `MetadataStateMachine`（基于 Raft 状态机接口）
 
 - **目标**：实现 `raftkv::StateMachine`，将 `PutStore`、`PutRegion`、`AllocIdBatch`、`UpdateTsoLease` 作为 Raft 日志命令持久化。
 - **文件位置**：`include/raftpd/metadata/metadata_state_machine.h`、`src/metadata/metadata_state_machine.cc`

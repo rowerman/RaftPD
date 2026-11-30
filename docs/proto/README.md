@@ -13,8 +13,12 @@
 - 心跳：Store/Region 心跳请求和响应；Region 心跳响应可携带单步调度命令。
 - 路由：`GetRegionRequest/Response`、`ScanRegionsRequest/Response`。
 - 调度：`ChangePeerCmd`、`TransferLeaderCmd`、`SplitRegionCmd`。
+- 元数据日志：`MetadataCommand`、`SplitRegionCommand`、`AllocIdBatch`、
+  `UpdateTsoLease`。
+- 元数据快照：`MetadataStoreState`、`MetadataSnapshot`。
 
 枚举零值统一为 `*_UNSPECIFIED`，用于识别缺省或无效状态。ID 分配使用连续区间；
 TSO 批量响应返回首时间戳并由逻辑位连续推导后续值；所有 RPC 响应保留 `error` 和
 `leader_hint`，支持非 Leader 重定向。构建目标 `raftpd_proto` 生成并公开
-`pd.pb.h/pd.pb.cc`。
+`pd.pb.h/pd.pb.cc`。`MetadataCommandType` 标识 Raft 元数据日志语义，已用类型和字段
+编号不得改义。

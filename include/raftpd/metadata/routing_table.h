@@ -45,6 +45,9 @@ class RoutingTable {
                             const proto::Region& left,
                             const proto::Region& right);
 
+  // 校验完整覆盖后事务式加载全部 Region。
+  raftkv::Status LoadRegions(std::vector<RegionInfo> regions);
+
  private:
   struct EndKeyLess {
     bool operator()(const std::string& lhs,
