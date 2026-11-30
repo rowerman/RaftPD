@@ -260,6 +260,23 @@ target_link_libraries(raftpd_server_main PRIVATE
   raftpd_server
 )
 
+add_library(pd_bench_core STATIC
+  tests/bench/pd_bench_core.cc
+)
+target_include_directories(pd_bench_core PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/tests/bench"
+)
+target_link_libraries(pd_bench_core PUBLIC
+  raftpd_build_options
+  raftpd_proto
+  raftpd_dependencies
+)
+
+add_executable(pd_bench tests/bench/pd_bench.cc)
+target_link_libraries(pd_bench PRIVATE
+  pd_bench_core
+)
+
 add_executable(pd_smoke_test tests/unit/pd_smoke_test.cc)
 target_link_libraries(pd_smoke_test PRIVATE
   raftpd_build_options
@@ -386,6 +403,15 @@ target_link_libraries(pd_server_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(pd_bench_test
+  tests/unit/pd_bench_test.cc
+)
+target_link_libraries(pd_bench_test PRIVATE
+  pd_bench_core
+  raftpd_server
+  GTest::gtest_main
+)
+
 add_executable(pd_sim_cluster_test
   tests/sim/pd_sim_cluster_test.cc
 )
@@ -447,6 +473,9 @@ if(ENABLE_TSAN)
   set_property(TARGET pd_server_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET pd_bench_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
   set_property(TARGET pd_sim_cluster_test
     PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
@@ -471,4 +500,5 @@ add_test(NAME balance_schedulers_test COMMAND balance_schedulers_test)
 add_test(NAME split_checker_test COMMAND split_checker_test)
 add_test(NAME pd_config_test COMMAND pd_config_test)
 add_test(NAME pd_server_test COMMAND pd_server_test)
+add_test(NAME pd_bench_test COMMAND pd_bench_test)
 add_test(NAME pd_sim_cluster_test COMMAND pd_sim_cluster_test)

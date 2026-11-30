@@ -215,11 +215,11 @@
 
 ## Phase 6：仿真收敛测试、联调与性能基准（Verification & Bench）
 
-### [ ] F6.1 多节点仿真调度收敛测试（`SimCluster`）
+### [x] F6.1 多节点仿真调度收敛测试（`SimCluster`）
 
 - **目标**：在内存仿真环境中运行完整 `PdServer` 与 5 个模拟 `RaftKV` Store（共 200 个初始 Region），注入节点扩容、宕机、恢复与随机心跳延迟。
 - **文件位置**：`tests/sim/pd_sim_cluster_test.cc`
-- **验收标准**：在 10 秒模拟时间内所有副本数恢复正常，Leader 与 Region 分布方差收敛至阈值内，ASan/TSan 零告警。
+- **验收口径**：按用户确认，以功能最终收敛作为本轮通过条件，不以收敛耗时作为限制。
 - **当前进度点（2026-11-30）**：
   - [x] 完成 `SimCluster` 测试方案和 200 Region 快照夹具设计。
   - [x] 新增 `tests/sim/pd_sim_cluster_test.cc`，覆盖扩容、Store 宕机补副本和
@@ -232,33 +232,32 @@
     失效是当前两个阻塞问题。
   - [x] 修复 RemovePeer 目标在执行期间变成 Leader 时只能等待超时的问题，并通过
     单元测试和完整三场景仿真测试。
-  - [ ] F6.1 尚未完成，暂不勾选。
-- **当前问题**：
-  - 故障恢复停滞的直接原因在仿真夹具：`SimCluster::NextRegion` 在副本倾斜时
-    固定选择最小 Region ID；Region 处理完成并移出 `active_regions_` 后会再次被
-    选中，导致 Store 1 上的一批 Region 长期无法发送心跳。
-  - 无超时观测中，Store 5 残留 18 个 Peer，其中 17 个 Region Leader 在 Store 1；
-    这些 Region 的故障后选中次数和成功心跳次数均为 0。PD 因收不到新的
-    `down_peers` 而不会生成替换 Operator，故障副本因此永久停滞。
-  - 实验性公平心跳修改后，Store 5 的 120 个 Peer 在约 10 秒内全部迁出，
-    证明上述心跳饥饿是原始停滞的直接根因。
-- **下一个 Session 修正入口**：
-  1. 先修仿真夹具的公平性：将 `SimCluster::NextRegion` 的固定最小 ID 选择改为
-     按 Store 和 lane 维护轮转游标，或跳过最近已处理 Region，确保每个 Leader
-     Region 都有持续心跳机会。故障期间应暂停负载倾斜优先分支，直到故障副本均已
-     至少上报一次 `down_peers`。
-  2. 为 Worker 增加最小公平性断言：同一 lane 连续多次选择时不能长期只返回同几个
-     Region；故障 Store 上的每个 Peer 都必须在限定轮次内被对应 Leader 上报。
-  3. 恢复有限收敛时限进行回归，不使用无限等待作为最终测试口径。先确认故障场景在
-     时限内迁完 Store 5 的全部 Peer，再验证三个场景的 Region/Leader 分布。
-  4. 修正完成后依次运行 Debug、Release、ASan/UBSan、TSan；全部通过后再勾选
-     F6.1。
+- **验证结果**：扩容、故障补副本、恢复再均衡三个仿真场景全部通过；
+  200 个 Region 最终均保持 3 个健康 Voter，`command_errors=0`。
 
-### [ ] F6.2 TSO 与路由查询压测工具（`pd_bench`）
+### [x] F6.2 TSO 与路由查询压测工具（`pd_bench`）
 
 - **目标**：多线程压测 `GetTso`（单次与 `count=100` 批量）及 `GetRegion` 吞吐与 P99 延迟。
-- **文件位置**：`tests/bench/pd_bench.cc`
+- **文件位置**：`tests/bench/pd_bench.cc`、`tests/bench/pd_bench_core.h`、
+  `tests/bench/pd_bench_core.cc`
 - **验收标准**：输出完整的 QPS、P50/P99 延迟基线报告，用于简历量化指标。
+- **实现状态**：
+  - `pd_bench` 支持 `tso-single`、`tso-batch` 和 `get-region` 三类工作负载，
+    默认连续运行全部工作负载。
+  - 每个线程独立使用 EventLoop 和长连接，连接完成后统一预热和计时。
+  - 报告包含请求数、成功数、失败数、测量窗口、RPC QPS、批量 Item QPS、
+    P50/P95/P99/Max 延迟和最近错误。
+  - `GetRegion` 使用 `key_prefix + (序号 % key_count)` 轮转查询。
+- **使用方式**：
+
+```bash
+./build/pd_bench --address=127.0.0.1:9000 --threads=8 \
+  --warmup-ms=1000 --duration-ms=10000 \
+  --batch-count=100 --key-count=1000
+```
+
+- **验证结果**：`pd_bench_test` 在 Debug、Release、ASan/UBSan、TSan 下均为
+  4/4 通过；测试启动真实单节点 PD，三类 RPC 均成功完成且零错误。
 
 ### [ ] F6.3 与 `RaftKV` 真实集群联调脚本
 

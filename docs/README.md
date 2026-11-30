@@ -29,6 +29,8 @@
 | F4.5 SplitChecker | 完成 | 大小/QPS 阈值、拆分键选择、Region/Peer ID 分配和 Split Operator |
 | F5.1 PdConfig | 完成 | 默认值、文件解析、命令行覆盖、多节点 Peers 和严格校验 |
 | F5.2 PdServer | 完成 | 六类 RPC、Leader 提示、Handler 线程池、后台调度、入口程序和三节点切主测试 |
+| F6.1 SimCluster | 完成 | 200 Region、五 Store 扩容、故障补副本和恢复再均衡三场景收敛 |
+| F6.2 pd_bench | 完成 | 单次/批量 TSO 与 GetRegion 多线程压测、QPS 和延迟分位报告 |
 
 ## 构建与依赖
 

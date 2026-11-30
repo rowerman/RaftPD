@@ -26,6 +26,7 @@
 | `split_checker_test` | 大小/QPS 阈值、默认键、非法键、ID 失败和参数校验 |
 | `pd_config_test` | 默认值、文件/命令行覆盖、多节点 Peers 和错误输入 |
 | `pd_server_test` | 单节点 RPC 全链路、参数错误、调度下发、三节点选主与 Leader 故障切换 |
+| `pd_bench_test` | 压测参数、延迟分位、报告格式和三类真实 RPC 工作负载 |
 
 ## 执行方式
 
@@ -33,6 +34,13 @@
 
 ```bash
 ctest --test-dir build -R '^store_registry_test$' --output-on-failure
+```
+
+`pd_bench` 需要连接运行中的 PD Leader：
+
+```bash
+./build/pd_bench --address=127.0.0.1:9000 --threads=8 \
+  --warmup-ms=1000 --duration-ms=10000
 ```
 
 同时检查 Release、ASan/UBSan 和 TSan 时，先在独立的 `build-*` 目录配置，再对该目录
@@ -54,3 +62,5 @@ F4.5 的 `split_checker_test` 四个配置均为 8/8 通过，相关 Controller 
 F5.1 的 `pd_config_test` 四个配置均为 7/7 通过。
 F5.2 的 `pd_server_test` 四个配置均为 2/2 通过，相关 `pd_proto_test` 为 7/7、
 `pd_config_test` 为 7/7。三节点切主用例在 TSan 下连续重复 3 次通过。
+F6.2 的 `pd_bench_test` 四个配置均为 4/4 通过，真实单节点 PD 上三类工作负载
+均成功完成；`pd_bench` 命令行连接独立 PD 进程的短时冒烟压测通过。
