@@ -108,6 +108,11 @@
   - Raft 日志承担 WAL，状态机顺序应用 Store、Region、Split、ID 号段和 TSO 租约命令；
   - `MetadataView` 保存全部 Store 与 Region，`ReplaceMetadata` 完成事务式恢复；
   - 快照包含应用水位、分配水位和 TSO 水位，并使用版本号、Payload 长度和 CRC32 校验。
+- 已实现 `IdAllocator`：
+  - 单 ID 通过原子 CAS 分配，当前号段耗尽时由互斥锁串行预留下一号段；
+  - 预留回调把 `AllocIdBatch` 写入 Raft 状态机，分配器本身不依赖 Raft 类型；
+  - 号段发布使用零起点屏障，防止并发线程读取新旧号段混合状态；
+  - `StepDown` 禁用旧 Leader，切主时丢弃未使用号段，从持久化分配水位继续。
 
 ### 3.2 全局授时器（TSO）设计
 
@@ -241,8 +246,8 @@ class OperatorStep {
 | 阶段 | 里程碑名称 | 核心交付物 | 阶段验收标准 | 状态 |
 | :--- | :--- | :--- | :--- | :--- |
 | M1 | 工程骨架与复用基座 | CMake 集成、复用 `net/rpc/raft` 模块、`pd.proto` 定义 | 空工程与 `pd.proto` 编译通过，Smoke Test 通过 | 完成 |
-| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3/F2.1 完成 |
+| M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3/F2.1/F2.2 完成 |
 | M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 未开始 |
-| M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 未开始 |
+| M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 进行中；F2.2 完成 |
 | M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 未开始 |
 | M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 | 未开始 |

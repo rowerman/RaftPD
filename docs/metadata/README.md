@@ -6,8 +6,8 @@
 - 下游依赖：`common`、Protobuf、RaftKV `raft` 与存储抽象。
 - 修改注意：路由更新必须保持区间连续且不重叠；旧 Epoch 不得覆盖新元数据。
 
-当前已完成 `StoreRegistry`、`RoutingTable`、`ClusterInfo` 和
-`MetadataStateMachine`。
+当前已完成 `StoreRegistry`、`RoutingTable`、`ClusterInfo`、
+`MetadataStateMachine` 和 `IdAllocator`。
 
 ## StoreInfo
 
@@ -92,6 +92,18 @@
 - 旧日志索引直接幂等成功；命令校验或应用失败时不推进应用水位。
 - 快照文件包含魔数、版本、Payload 长度和 CRC32；加载时完整校验后才替换内存状态。
 - `SplitRegion` 是必要的结构变更命令，保证日志压缩后仍能恢复分裂路由。
+
+## IdAllocator
+
+- 构造函数注入号段预留回调和默认 1000 的号段大小；回调负责把 `AllocIdBatch` 提交到
+  Raft 并返回已提交号段首 ID。
+- 单 ID 快路径使用原子 CAS 递增 `next_id_`，不获取互斥锁。
+- 号段耗尽时使用互斥锁串行预分配；发布新号段前临时清零起点，避免并发线程观察到
+  新旧号段混合视图。
+- 预留回调返回的起点必须非零、不会溢出且不小于旧号段终点。
+- `StepDown` 禁用当前实例并清空内存号段；旧 Leader 后续分配返回 `NotLeader`，
+  新 Leader 从状态机持久化的 `next_alloc_id` 继续。
+- 切主允许丢弃旧号段剩余 ID，因此允许空洞，但不会重复或回退。
 
 ## 模块边界
 

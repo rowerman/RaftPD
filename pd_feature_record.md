@@ -86,7 +86,7 @@
   - `TakeSnapshot(uint64_t last_index, const std::string& dir)`、`LoadSnapshot(const std::string& dir)`。
 - **测试验收**：写入 500 条 Region 变更后生成快照并重启恢复，验证内存 `RoutingTable` 与 `next_alloc_id_` 100% 还原。
 
-### [ ] F2.2 单调递增全局 `IdAllocator`
+### [x] F2.2 单调递增全局 `IdAllocator`
 
 - **目标**：为新 Store、新 Region、新 Peer 分配全集群永不重复的 64 位 ID。
 - **文件位置**：`include/raftpd/metadata/id_allocator.h`、`src/metadata/id_allocator.cc`

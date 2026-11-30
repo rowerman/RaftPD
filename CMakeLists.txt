@@ -184,6 +184,7 @@ target_link_libraries(raftpd_proto PUBLIC
 
 add_library(raftpd_metadata STATIC
   src/metadata/cluster_info.cc
+  src/metadata/id_allocator.cc
   src/metadata/metadata_state_machine.cc
   src/metadata/routing_table.cc
   src/metadata/store_registry.cc
@@ -242,6 +243,14 @@ target_link_libraries(metadata_state_machine_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(id_allocator_test
+  tests/unit/id_allocator_test.cc
+)
+target_link_libraries(id_allocator_test PRIVATE
+  raftpd_metadata
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -263,6 +272,9 @@ if(ENABLE_TSAN)
     PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET id_allocator_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -273,3 +285,4 @@ add_test(NAME cluster_info_test COMMAND cluster_info_test)
 add_test(NAME metadata_state_machine_test
   COMMAND metadata_state_machine_test
 )
+add_test(NAME id_allocator_test COMMAND id_allocator_test)

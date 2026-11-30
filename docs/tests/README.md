@@ -16,6 +16,7 @@
 | `routing_table_test` | Region 定位、扫描、Epoch、原子 Split 和随机无重叠对拍 |
 | `cluster_info_test` | 统一锁接口、快照隔离、Store/Region 组合查询和并发更新 |
 | `metadata_state_machine_test` | 元数据命令、500 次 Region 更新恢复、Split、CRC 快照和幂等性 |
+| `id_allocator_test` | 原子号段分配、回调失败、切主空洞和 16 线程 50000 ID 并发 |
 
 ## 执行方式
 
@@ -29,4 +30,4 @@ ctest --test-dir build -R '^store_registry_test$' --output-on-failure
 执行相同的 CTest 正则。当前 F1.1 的四个配置均为 7/7 通过，F1.2 的四个配置均为 5/5
 通过；F1.3 的 `cluster_info_test` 四个配置均为 4/4 通过，受影响三个 CTest 目标也
 全部通过。F2.1 的 `metadata_state_machine_test` 四个配置均为 5/5 通过，受影响五个
-CTest 目标也全部通过。
+CTest 目标也全部通过。F2.2 的 `id_allocator_test` 四个配置均为 4/4 通过。
