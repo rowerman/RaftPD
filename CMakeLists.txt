@@ -56,6 +56,7 @@ set(RAFTKV_LIBRARIES
   raftkv_proto
   raftkv_rpc
   raftkv_raft
+  raftkv_server_lib
 )
 set(RAFTKV_BUILD_BYPRODUCTS "")
 foreach(raftkv_library IN LISTS RAFTKV_LIBRARIES)
@@ -123,6 +124,11 @@ target_link_libraries(raftkv_raft INTERFACE
   raftkv_common
   raftkv_proto
 )
+target_link_libraries(raftkv_server_lib INTERFACE
+  raftkv_raft
+  raftkv_rpc
+  raftkv_proto
+)
 
 add_library(raftpd_build_options INTERFACE)
 target_compile_options(raftpd_build_options INTERFACE
@@ -161,6 +167,7 @@ target_link_libraries(raftpd_dependencies INTERFACE
   raftkv_net
   raftkv_rpc
   raftkv_raft
+  raftkv_server_lib
   protobuf::libprotobuf
   Threads::Threads
 )
@@ -224,17 +231,34 @@ add_dependencies(raftpd_schedule raftkv_external)
 
 add_library(raftpd_server STATIC
   src/server/pd_config.cc
+  src/server/pd_server.cc
 )
 target_include_directories(raftpd_server PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 target_link_libraries(raftpd_server PUBLIC
   raftpd_build_options
+  raftpd_metadata
+  raftpd_tso
+  raftpd_schedule
+  raftpd_proto
   raftkv_common
+  raftkv_net
+  raftkv_rpc
+  raftkv_raft
+  raftkv_server_lib
 )
 add_dependencies(raftpd_server raftkv_external)
 
 enable_testing()
+
+add_executable(raftpd_server_main src/server/main.cc)
+set_target_properties(raftpd_server_main PROPERTIES
+  OUTPUT_NAME raftpd_server
+)
+target_link_libraries(raftpd_server_main PRIVATE
+  raftpd_server
+)
 
 add_executable(pd_smoke_test tests/unit/pd_smoke_test.cc)
 target_link_libraries(pd_smoke_test PRIVATE
@@ -354,6 +378,14 @@ target_link_libraries(pd_config_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(pd_server_test
+  tests/integration/pd_server_test.cc
+)
+target_link_libraries(pd_server_test PRIVATE
+  raftpd_server
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -404,6 +436,9 @@ if(ENABLE_TSAN)
   set_property(TARGET pd_config_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET pd_server_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -423,3 +458,4 @@ add_test(NAME replica_checker_test COMMAND replica_checker_test)
 add_test(NAME balance_schedulers_test COMMAND balance_schedulers_test)
 add_test(NAME split_checker_test COMMAND split_checker_test)
 add_test(NAME pd_config_test COMMAND pd_config_test)
+add_test(NAME pd_server_test COMMAND pd_server_test)

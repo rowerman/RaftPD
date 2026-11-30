@@ -200,12 +200,16 @@
 - **覆盖顺序**：默认/调用方输入 → 配置文件 → 命令行，不依赖命令行参数顺序。
 - **验证结果**：Debug、Release、ASan/UBSan、TSan 下 7/7 通过。
 
-### [ ] F5.2 `PdServer` 全链路组装与 RPC 路由注册
+### [x] F5.2 `PdServer` 全链路组装与 RPC 路由注册
 
 - **目标**：注册 `GetTso`、`AllocId`、`StoreHeartbeat`、`RegionHeartbeat`、`GetRegion`、`ScanRegions` RPC 方法；非 Leader 节点自动返回 `leader_hint` 重定向。
 - **文件位置**：`include/raftpd/server/pd_server.h`、`src/server/pd_server.cc`、`src/server/main.cc`
 - **必写函数**：`Start()`、`Stop()`、各 RPC Handler、后台 Coordinator 定时调度循环。
 - **测试验收**：本地拉起 3 节点 `raftpd_server` 集群，用测试客户端完成注册 Store、汇报 Region、申请 TSO 与 Kill Leader 后自动切主继续服务。
+- **实现状态**：注册六类 RPC，Store/Region 心跳经 Raft 提交，非 Leader 返回
+  `leader_hint`；Handler 线程池隔离网络 EventLoop，后台 Coordinator 定时提交调度。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 `pd_server_test` 均为 2/2
+  通过；三节点 Kill Leader 后新 Leader 可继续分配 ID 与 TSO。
 
 ---
 

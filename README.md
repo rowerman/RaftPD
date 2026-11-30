@@ -19,6 +19,7 @@ RaftPD 是面向 RaftKV 的分布式集群控制面，负责 Store/Region 元数
 - P4.4 Leader/Region 均衡调度器：已完成。
 - P4.5 `SplitChecker`：已完成。
 - P5.1 `PdConfig`：已完成。
+- P5.2 `PdServer` 与 RPC 路由注册：已完成。
 
 ## 文档
 

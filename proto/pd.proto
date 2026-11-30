@@ -89,6 +89,8 @@ message StoreHeartbeatRequest {
   uint32 leader_count = 5;
   uint64 write_qps = 6;
   uint64 read_qps = 7;
+  // 首次注册必填；后续心跳可省略。
+  string address = 8;
 }
 
 message StoreHeartbeatResponse {

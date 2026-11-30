@@ -22,3 +22,6 @@ TSO 批量响应返回首时间戳并由逻辑位连续推导后续值；所有 
 `leader_hint`，支持非 Leader 重定向。构建目标 `raftpd_proto` 生成并公开
 `pd.pb.h/pd.pb.cc`。`MetadataCommandType` 标识 Raft 元数据日志语义，已用类型和字段
 编号不得改义。
+
+`StoreHeartbeatRequest.address = 8` 是首次 Store 注册的兼容扩展；首次心跳必须携带，
+后续心跳可省略。已有 Store 不允许通过心跳静默改变地址。

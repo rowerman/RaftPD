@@ -94,6 +94,7 @@ TEST(PdProtoTest, TsoAndIdAllocationRoundTrip) {
 TEST(PdProtoTest, HeartbeatMessagesRoundTrip) {
   proto::StoreHeartbeatRequest store_request;
   store_request.set_store_id(11);
+  store_request.set_address("127.0.0.1:9011");
   store_request.set_capacity_bytes(10000);
   store_request.set_available_bytes(7000);
   store_request.set_region_count(20);
@@ -134,6 +135,7 @@ TEST(PdProtoTest, HeartbeatMessagesRoundTrip) {
   const proto::RegionHeartbeatResponse response_copy =
       RoundTrip(response);
   EXPECT_EQ(store_copy.store_id(), 11U);
+  EXPECT_EQ(store_copy.address(), "127.0.0.1:9011");
   EXPECT_EQ(store_copy.write_qps(), 150U);
   EXPECT_EQ(store_response_copy.error(), "not leader");
   EXPECT_EQ(store_response_copy.leader_hint(), "127.0.0.1:9004");
