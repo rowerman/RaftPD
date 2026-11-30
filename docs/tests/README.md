@@ -19,6 +19,7 @@
 | `id_allocator_test` | 原子号段分配、回调失败、切主空洞和 16 线程 50000 ID 并发 |
 | `lease_manager_test` | 预租约、续约、时钟回拨、持久化失败、切主和并发续约 |
 | `tso_allocator_test` | 批量跨逻辑位、租约续期、时钟推进、溢出和 16 线程 100 万次分配 |
+| `operator_test` | 四步副本迁移、步骤跳过、Split、超时及非法操作检查 |
 
 ## 执行方式
 
@@ -35,3 +36,4 @@ ctest --test-dir build -R '^store_registry_test$' --output-on-failure
 CTest 目标也全部通过。F2.2 的 `id_allocator_test` 四个配置均为 4/4 通过。
 F3.1 的 `lease_manager_test` 四个配置均为 6/6 通过。F3.2 的
 `tso_allocator_test` 四个配置均为 6/6 通过，相关 `lease_manager_test` 同时通过。
+F4.1 的 `operator_test` 四个配置均为 7/7 通过。

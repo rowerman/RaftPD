@@ -128,7 +128,7 @@
 
 > **阶段目标**：实现从“发现倾斜/故障”到“安全分步迁移”的完整自动化调度大脑。
 
-### [ ] F4.1 `Operator` 与多步骤状态机抽象
+### [x] F4.1 `Operator` 与多步骤状态机抽象
 
 - **目标**：将复杂的副本或 Leader 变更拆解为原子步骤，支持检查完成状态与生成下发指令。
 - **文件位置**：`include/raftpd/schedule/operator.h`、`src/schedule/operator.cc`
@@ -139,6 +139,9 @@
   - `Operator::Advance(const RegionInfo& region)`（推进已完成步骤，返回下一步需要下发的 `RegionHeartbeatResponse` 指令）；
   - `Operator::IsTimeout(SteadyTimePoint now) const`。
 - **测试验收**：构造一个 4 步迁移 Operator，依次喂入模拟的 `RegionInfo` 变更，验证每步指令精确生成且最终进入 `kFinished`。
+- **实现状态**：`Operator` 顺序管理五种步骤，未完成步骤重复下发，已满足步骤自动跳过。
+- **安全边界**：拒绝错误 Region、缺失目标 Peer 和删除当前 Leader；Split 支持拆分键离开原区间或 Region ID 变化两种完成信号。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 7/7 通过。
 
 ### [ ] F4.2 `OperatorController` 并发控制与限流器
 
