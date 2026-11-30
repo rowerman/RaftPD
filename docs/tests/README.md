@@ -24,6 +24,7 @@
 | `replica_checker_test` | Down 副本/Leader 替换、数量修复、目标选择、ID 失败和时钟 |
 | `balance_schedulers_test` | Leader 收敛、100 Region 容量收敛、容差和分配失败 |
 | `split_checker_test` | 大小/QPS 阈值、默认键、非法键、ID 失败和参数校验 |
+| `pd_config_test` | 默认值、文件/命令行覆盖、多节点 Peers 和错误输入 |
 
 ## 执行方式
 
@@ -49,3 +50,4 @@ F4.4 的 `balance_schedulers_test` 四个配置均为 5/5 通过，相关 Contro
 Operator 测试同时通过。
 F4.5 的 `split_checker_test` 四个配置均为 8/8 通过，相关 Controller 与 Operator
 测试同时通过。
+F5.1 的 `pd_config_test` 四个配置均为 7/7 通过。

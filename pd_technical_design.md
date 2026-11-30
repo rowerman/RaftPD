@@ -256,6 +256,14 @@ class OperatorStep {
 }  // namespace raftpd
 ```
 
+### 5.3 配置解析
+
+- `PdConfig` 统一保存节点 ID、监听地址、PD Peers、数据目录、副本数、调度周期、
+  Operator 上限、TSO 租约、均衡容差和 Region 拆分阈值。
+- 文本配置使用 `key = value`，允许部分覆盖；命令行参数最终覆盖配置文件。
+- Peers 使用 `id@host:port` 列表，解析阶段校验 Node ID、地址和端口唯一性。
+- 所有解析在临时配置副本上完成，失败不会污染入口程序持有的配置。
+
 ---
 
 ## 6. 测试验证与故障注入方案

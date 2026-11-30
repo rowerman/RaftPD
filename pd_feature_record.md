@@ -191,11 +191,14 @@
 
 > **阶段目标**：把 RPC 服务、后台调度循环和 Raft 控制面组装为可独立运行的 `raftpd_server`。
 
-### [ ] F5.1 `PdConfig` 与命令行/配置文件解析
+### [x] F5.1 `PdConfig` 与命令行/配置文件解析
 
 - **目标**：支持配置节点 ID、监听地址、PD Peer 列表、数据目录、副本数与调度参数。
 - **文件位置**：`include/raftpd/server/pd_config.h`、`src/server/pd_config.cc`
 - **测试验收**：单元测试验证缺省值、非法配置拒绝与多节点参数解析。
+- **实现状态**：支持部分覆盖的 `key = value` 文件、多节点 Peers 及命令行覆盖。
+- **覆盖顺序**：默认/调用方输入 → 配置文件 → 命令行，不依赖命令行参数顺序。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 7/7 通过。
 
 ### [ ] F5.2 `PdServer` 全链路组装与 RPC 路由注册
 

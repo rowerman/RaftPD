@@ -222,6 +222,18 @@ target_link_libraries(raftpd_schedule PUBLIC
 )
 add_dependencies(raftpd_schedule raftkv_external)
 
+add_library(raftpd_server STATIC
+  src/server/pd_config.cc
+)
+target_include_directories(raftpd_server PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+target_link_libraries(raftpd_server PUBLIC
+  raftpd_build_options
+  raftkv_common
+)
+add_dependencies(raftpd_server raftkv_external)
+
 enable_testing()
 
 add_executable(pd_smoke_test tests/unit/pd_smoke_test.cc)
@@ -334,6 +346,14 @@ target_link_libraries(split_checker_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(pd_config_test
+  tests/unit/pd_config_test.cc
+)
+target_link_libraries(pd_config_test PRIVATE
+  raftpd_server
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -381,6 +401,9 @@ if(ENABLE_TSAN)
   set_property(TARGET split_checker_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET pd_config_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -399,3 +422,4 @@ add_test(NAME operator_controller_test COMMAND operator_controller_test)
 add_test(NAME replica_checker_test COMMAND replica_checker_test)
 add_test(NAME balance_schedulers_test COMMAND balance_schedulers_test)
 add_test(NAME split_checker_test COMMAND split_checker_test)
+add_test(NAME pd_config_test COMMAND pd_config_test)
