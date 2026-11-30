@@ -27,6 +27,17 @@ const proto::Peer* FindPeerOnStore(
   return nullptr;
 }
 
+bool IsPeerDown(const RegionInfo& region,
+                const proto::Peer& peer) {
+  for (const proto::Peer& down_peer : region.down_peers) {
+    if (down_peer.id() == peer.id() &&
+        down_peer.store_id() == peer.store_id()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool ContainsKey(const proto::Region& region,
                  const std::string& key) {
   if (!region.start_key().empty() &&
@@ -156,16 +167,35 @@ raftkv::Status RemovePeerStep::BuildCommand(
     return raftkv::Status::InvalidArgument(
         "remove peer identifiers are invalid");
   }
-  if (region.leader_peer_id == peer_id_ &&
-      region.leader_store_id == store_id_) {
-    return raftkv::Status::InvalidArgument(
-        "cannot remove current region leader");
-  }
   const proto::Peer* peer =
       FindPeer(region, peer_id_, store_id_);
   if (peer == nullptr) {
     return raftkv::Status::NotFound(
         "remove peer target is missing");
+  }
+  // Leader 在执行期间变化时，先迁移到其他健康 Voter。
+  if (region.leader_peer_id == peer_id_ &&
+      region.leader_store_id == store_id_) {
+    const proto::Peer* transfer = nullptr;
+    for (const proto::Peer& candidate : region.meta.peers()) {
+      if (candidate.id() == peer_id_ ||
+          candidate.role() != proto::PEER_ROLE_VOTER ||
+          IsPeerDown(region, candidate)) {
+        continue;
+      }
+      if (transfer == nullptr || candidate.id() < transfer->id()) {
+        transfer = &candidate;
+      }
+    }
+    if (transfer == nullptr) {
+      return raftkv::Status::InvalidArgument(
+          "cannot transfer leader before removing peer");
+    }
+    proto::TransferLeaderCmd* command =
+        response->mutable_transfer_leader();
+    command->set_target_peer_id(transfer->id());
+    command->set_target_store_id(transfer->store_id());
+    return raftkv::Status::OK();
   }
   proto::ChangePeerCmd* command =
       response->mutable_change_peer();

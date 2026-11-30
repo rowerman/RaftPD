@@ -556,6 +556,72 @@ TEST(PdServerTest, ServesMetadataAllocationAndScheduleCommand) {
   EXPECT_FALSE(invalid_response.error().empty());
 }
 
+TEST(PdServerTest, MarksTimedOutStoreAndRecoversOnHeartbeat) {
+  const std::vector<uint16_t> ports = AllocatePorts(1);
+  TempDir data;
+  PdConfig config = MakeConfig(1, ports[0], data.Path("node-1"));
+  config.store_heartbeat_timeout_ms = 200;
+  config.max_region_size_bytes = 1ULL << 30;
+  ServerNode node(std::move(config));
+  ASSERT_TRUE(node.Start().ok());
+  ASSERT_TRUE(WaitUntil([&node] {
+    return IsLeader(node.server());
+  }));
+
+  Client client(node.server()->Port());
+  const proto::StoreHeartbeatRequest store_request =
+      MakeStoreHeartbeat(ports[0]);
+  proto::StoreHeartbeatResponse store_response;
+  ASSERT_TRUE(client
+                  .Call(kPdStoreHeartbeatRpcMethod, store_request,
+                        &store_response)
+                  .ok());
+  ASSERT_TRUE(store_response.error().empty())
+      << store_response.error();
+
+  const proto::RegionHeartbeatRequest region_request =
+      MakeRegionHeartbeat();
+  proto::RegionHeartbeatResponse region_response;
+  ASSERT_TRUE(client
+                  .Call(kPdRegionHeartbeatRpcMethod, region_request,
+                        &region_response)
+                  .ok());
+  ASSERT_TRUE(region_response.error().empty())
+      << region_response.error();
+
+  const auto leader_store = [&client](proto::Store* store) {
+    proto::GetRegionRequest request;
+    request.set_key("user:42");
+    proto::GetRegionResponse response;
+    if (!client
+             .Call(kPdGetRegionRpcMethod, request, &response)
+             .ok() ||
+        !response.error().empty() ||
+        !response.has_leader_store()) {
+      return false;
+    }
+    *store = response.leader_store();
+    return true;
+  };
+
+  proto::Store observed;
+  ASSERT_TRUE(WaitUntil([&leader_store, &observed] {
+    return leader_store(&observed) &&
+           observed.state() == proto::STORE_STATE_DISCONNECTED;
+  })) << "store was not marked disconnected";
+
+  ASSERT_TRUE(client
+                  .Call(kPdStoreHeartbeatRpcMethod, store_request,
+                        &store_response)
+                  .ok());
+  ASSERT_TRUE(store_response.error().empty())
+      << store_response.error();
+  ASSERT_TRUE(WaitUntil([&leader_store, &observed] {
+    return leader_store(&observed) &&
+           observed.state() == proto::STORE_STATE_UP;
+  })) << "store was not restored to up";
+}
+
 TEST(PdServerTest, ThreeNodesFailOverAndRedirectFollowers) {
   const std::vector<uint16_t> ports = AllocatePorts(3);
   std::vector<std::unique_ptr<TempDir>> directories;

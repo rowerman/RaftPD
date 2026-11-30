@@ -101,6 +101,18 @@ proto::MetadataCommand PutStoreCommand(const proto::Store& store) {
   return command;
 }
 
+proto::StoreHeartbeatRequest MakeStoreHeartbeat(uint64_t store_id) {
+  proto::StoreHeartbeatRequest request;
+  request.set_store_id(store_id);
+  request.set_capacity_bytes(2500);
+  request.set_available_bytes(1800);
+  request.set_region_count(12);
+  request.set_leader_count(4);
+  request.set_read_qps(300);
+  request.set_write_qps(30);
+  return request;
+}
+
 proto::MetadataCommand PutRegionCommand(
     const proto::RegionHeartbeatRequest& heartbeat) {
   proto::MetadataCommand command;
@@ -317,6 +329,57 @@ TEST(MetadataStateMachineTest,
             raftkv::Code::kInvalidArgument);
   EXPECT_EQ(machine.LastAppliedIndex(), 1U);
   EXPECT_EQ(machine.LastTsoPhysicalMs(), 1000U);
+}
+
+TEST(MetadataStateMachineTest, UpdatesStoreHeartbeatRuntimeState) {
+  MetadataStateMachine machine;
+  ASSERT_TRUE(ApplyCommand(
+                  &machine, 1, PutStoreCommand(MakeStore(1)))
+                  .ok());
+
+  const SteadyTimePoint base = std::chrono::steady_clock::now();
+  const proto::StoreHeartbeatRequest heartbeat =
+      MakeStoreHeartbeat(1);
+  ASSERT_TRUE(machine.UpdateStoreHeartbeat(heartbeat, base).ok());
+
+  StoreInfo store;
+  ASSERT_TRUE(machine.GetStore(1, &store).ok());
+  EXPECT_EQ(store.last_heartbeat, base);
+  EXPECT_EQ(store.meta.capacity_bytes(), 2500U);
+  EXPECT_EQ(store.meta.available_bytes(), 1800U);
+  EXPECT_EQ(store.region_count, 12U);
+  EXPECT_EQ(store.leader_count, 4U);
+  EXPECT_EQ(store.read_qps, 300U);
+  EXPECT_EQ(store.write_qps, 30U);
+  EXPECT_FALSE(machine.IsStoreDisconnected(1, base, 1000));
+  EXPECT_FALSE(machine.IsStoreDisconnected(
+      1, base + std::chrono::milliseconds(1000), 1000));
+  EXPECT_TRUE(machine.IsStoreDisconnected(
+      1, base + std::chrono::milliseconds(1001), 1000));
+  EXPECT_EQ(
+      machine
+          .UpdateStoreHeartbeat(
+              heartbeat, base - std::chrono::milliseconds(1))
+          .code(),
+      raftkv::Code::kInvalidArgument);
+  EXPECT_EQ(
+      machine.UpdateStoreHeartbeat(
+          MakeStoreHeartbeat(99), base).code(),
+      raftkv::Code::kNotFound);
+
+  ASSERT_TRUE(ApplyCommand(
+                  &machine, 2,
+                  PutStoreCommand(MakeStore(
+                      1, proto::STORE_STATE_DISCONNECTED)))
+                  .ok());
+  EXPECT_TRUE(machine.IsStoreDisconnected(1, base, 0));
+  ASSERT_TRUE(machine
+                  .UpdateStoreHeartbeat(
+                      heartbeat,
+                      base + std::chrono::seconds(1))
+                  .ok());
+  ASSERT_TRUE(machine.GetStore(1, &store).ok());
+  EXPECT_EQ(store.meta.state(), proto::STORE_STATE_UP);
 }
 
 TEST(MetadataStateMachineTest,

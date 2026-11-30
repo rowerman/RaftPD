@@ -499,6 +499,21 @@ raftkv::Status MetadataStateMachine::GetStore(
   return cluster_info_.GetStore(store_id, out);
 }
 
+raftkv::Status MetadataStateMachine::UpdateStoreHeartbeat(
+    const proto::StoreHeartbeatRequest& request,
+    SteadyTimePoint now) {
+  std::unique_lock<std::shared_mutex> lock(mutex_);
+  return cluster_info_.UpdateStoreHeartbeat(request, now);
+}
+
+bool MetadataStateMachine::IsStoreDisconnected(
+    uint64_t store_id, SteadyTimePoint now,
+    uint64_t max_downtime_ms) const {
+  std::shared_lock<std::shared_mutex> lock(mutex_);
+  return cluster_info_.IsStoreDisconnected(
+      store_id, now, max_downtime_ms);
+}
+
 raftkv::Status MetadataStateMachine::LocateKey(
     std::string_view key,
     RegionInfo* out) const {

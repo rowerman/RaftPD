@@ -260,35 +260,34 @@ raftkv::Status ValidateRegionHeartbeat(
         "region heartbeat range is invalid");
   }
 
-  MetadataView view;
-  const raftkv::Status view_status =
-      metadata.TakeMetadataView(&view);
-  if (!view_status.ok()) {
-    return view_status;
-  }
-
-  const auto existing = std::find_if(
-      view.regions.begin(), view.regions.end(),
-      [&incoming](const RegionInfo& info) {
-        return info.meta.id() == incoming.id();
-      });
-  if (existing == view.regions.end()) {
-    if (!view.regions.empty() ||
-        !incoming.start_key().empty() ||
+  RegionInfo existing;
+  const raftkv::Status locate_status =
+      metadata.LocateKey(incoming.start_key(), &existing);
+  if (locate_status.code() == raftkv::Code::kNotFound) {
+    MetadataView view;
+    const raftkv::Status view_status =
+        metadata.TakeMetadataView(&view);
+    if (!view_status.ok()) {
+      return view_status;
+    }
+    if (!view.regions.empty() || !incoming.start_key().empty() ||
         !incoming.end_key().empty()) {
       return raftkv::Status::InvalidArgument(
           "new region must bootstrap the complete key space");
     }
     return raftkv::Status::OK();
   }
+  if (!locate_status.ok()) {
+    return locate_status;
+  }
 
-  if (existing->meta.start_key() != incoming.start_key() ||
-      existing->meta.end_key() != incoming.end_key()) {
+  if (existing.meta.start_key() != incoming.start_key() ||
+      existing.meta.end_key() != incoming.end_key()) {
     return raftkv::Status::InvalidArgument(
         "region range change requires split");
   }
   const EpochRelation relation =
-      CompareEpoch(incoming.epoch(), existing->meta.epoch());
+      CompareEpoch(incoming.epoch(), existing.meta.epoch());
   if (relation == EpochRelation::kOlder) {
     return raftkv::Status::InvalidArgument(
         "stale region epoch");
@@ -298,7 +297,7 @@ raftkv::Status ValidateRegionHeartbeat(
         "conflicting region epoch");
   }
   if (relation == EpochRelation::kEqual &&
-      PeerIdentities(existing->meta) != PeerIdentities(incoming)) {
+      PeerIdentities(existing.meta) != PeerIdentities(incoming)) {
     return raftkv::Status::InvalidArgument(
         "peer change requires a newer epoch");
   }
@@ -777,7 +776,14 @@ struct PdServer::Impl : public std::enable_shared_from_this<PdServer::Impl> {
       command.set_type(proto::METADATA_COMMAND_TYPE_PUT_STORE);
       *command.mutable_store() = std::move(store);
       const raftkv::Status status = ProposeMetadata(command);
-      if (!status.ok()) {
+      if (status.ok()) {
+        const raftkv::Status heartbeat_status =
+            metadata->UpdateStoreHeartbeat(
+                request, std::chrono::steady_clock::now());
+        if (!heartbeat_status.ok()) {
+          ReplyFailure(response, heartbeat_status);
+        }
+      } else {
         ReplyFailure(response, status);
       }
     }
@@ -950,12 +956,20 @@ struct PdServer::Impl : public std::enable_shared_from_this<PdServer::Impl> {
     ReplicaChecker replica_checker(
         config.max_replicas, peer_id_allocator, clock,
         operator_timeout);
+    bool has_replica_work = false;
     for (const RegionInfo& region : cluster.regions) {
       std::unique_ptr<Operator> op;
       if (replica_checker.Check(cluster, region, &op).ok() &&
-          add_operator(std::move(op))) {
-        return;
+          op != nullptr) {
+        has_replica_work = true;
+        if (add_operator(std::move(op))) {
+          return;
+        }
       }
+    }
+    // 故障修复未完成时不执行低优先级均衡，避免副本迁回故障 Store。
+    if (has_replica_work) {
+      return;
     }
 
     BalanceLeaderScheduler leader_scheduler(
@@ -988,6 +1002,38 @@ struct PdServer::Impl : public std::enable_shared_from_this<PdServer::Impl> {
     }
   }
 
+  void MarkTimedOutStores() {
+    if (!IsLeader()) {
+      return;
+    }
+
+    std::lock_guard<std::mutex> proposal_lock(
+        metadata_proposal_mutex);
+    MetadataView view;
+    if (!metadata->TakeMetadataView(&view).ok()) {
+      return;
+    }
+
+    const Clock::time_point now = Clock::now();
+    for (const StoreInfo& store : view.stores) {
+      if (store.meta.state() != proto::STORE_STATE_UP ||
+          !metadata->IsStoreDisconnected(
+              store.meta.id(), now,
+              config.store_heartbeat_timeout_ms)) {
+        continue;
+      }
+
+      proto::Store disconnected = store.meta;
+      disconnected.set_state(proto::STORE_STATE_DISCONNECTED);
+      proto::MetadataCommand command;
+      command.set_type(proto::METADATA_COMMAND_TYPE_PUT_STORE);
+      *command.mutable_store() = std::move(disconnected);
+      if (!ProposeMetadata(command).ok()) {
+        return;
+      }
+    }
+  }
+
   void CoordinatorLoop() {
     std::unique_lock<std::mutex> lock(coordinator_mutex);
     while (!coordinator_stop) {
@@ -999,6 +1045,7 @@ struct PdServer::Impl : public std::enable_shared_from_this<PdServer::Impl> {
       }
       lock.unlock();
       MaintainLeaderComponents();
+      MarkTimedOutStores();
       RunSchedulingRound();
       lock.lock();
     }

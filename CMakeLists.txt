@@ -386,6 +386,14 @@ target_link_libraries(pd_server_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(pd_sim_cluster_test
+  tests/sim/pd_sim_cluster_test.cc
+)
+target_link_libraries(pd_sim_cluster_test PRIVATE
+  raftpd_server
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -439,6 +447,10 @@ if(ENABLE_TSAN)
   set_property(TARGET pd_server_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET pd_sim_cluster_test
+    PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -459,3 +471,4 @@ add_test(NAME balance_schedulers_test COMMAND balance_schedulers_test)
 add_test(NAME split_checker_test COMMAND split_checker_test)
 add_test(NAME pd_config_test COMMAND pd_config_test)
 add_test(NAME pd_server_test COMMAND pd_server_test)
+add_test(NAME pd_sim_cluster_test COMMAND pd_sim_cluster_test)

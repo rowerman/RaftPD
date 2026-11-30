@@ -22,6 +22,7 @@ void PrintUsage(const char* program) {
       << "  --data-dir=PATH\n"
       << "  --max-replicas=N\n"
       << "  --schedule-interval-ms=N\n"
+      << "  --store-heartbeat-timeout-ms=N\n"
       << "  --max-pending-operators=N\n"
       << "  --tso-lease-window-ms=N\n"
       << "  --balance-tolerance=N\n"

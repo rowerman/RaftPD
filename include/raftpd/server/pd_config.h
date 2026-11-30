@@ -24,6 +24,7 @@ struct PdConfig {
   std::string data_dir = "./raftpd-data";
   size_t max_replicas = 3;
   uint64_t schedule_interval_ms = 1000;
+  uint64_t store_heartbeat_timeout_ms = 30000;
   size_t max_pending_operators = 64;
   uint64_t tso_lease_window_ms = 3000;
   size_t balance_tolerance = 1;

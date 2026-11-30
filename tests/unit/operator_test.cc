@@ -153,6 +153,36 @@ TEST(OperatorTest, RejectsWrongRegionAndRemovingCurrentLeader) {
   EXPECT_FALSE(remove_leader.IsFinished());
 }
 
+TEST(OperatorTest, TransfersLeaderBeforeRemovingCurrentLeader) {
+  std::vector<std::unique_ptr<OperatorStep>> steps;
+  steps.push_back(std::make_unique<RemovePeerStep>(10, 1));
+  Operator remove_leader(
+      OperatorKind::kReplica, 100, std::move(steps),
+      SteadyTimePoint{}, std::chrono::milliseconds(30000));
+  RegionInfo region = MakeRegion(
+      100,
+      {MakePeer(10, 1, proto::PEER_ROLE_VOTER),
+       MakePeer(11, 2, proto::PEER_ROLE_VOTER),
+       MakePeer(12, 3, proto::PEER_ROLE_VOTER)},
+      10, 1);
+  proto::RegionHeartbeatResponse response;
+
+  ASSERT_TRUE(remove_leader.Advance(region, &response).ok());
+  EXPECT_EQ(response.schedule_cmd_case(),
+            proto::RegionHeartbeatResponse::kTransferLeader);
+  EXPECT_EQ(response.transfer_leader().target_peer_id(), 11U);
+  EXPECT_EQ(response.transfer_leader().target_store_id(), 2U);
+
+  region.leader_peer_id = 11;
+  region.leader_store_id = 2;
+  ASSERT_TRUE(remove_leader.Advance(region, &response).ok());
+  EXPECT_EQ(response.schedule_cmd_case(),
+            proto::RegionHeartbeatResponse::kChangePeer);
+  EXPECT_EQ(response.change_peer().type(),
+            proto::CHANGE_PEER_TYPE_REMOVE_PEER);
+  EXPECT_EQ(response.change_peer().peer().id(), 10U);
+}
+
 TEST(OperatorTest, RejectsMissingTargetPeerAndEmptyOperator) {
   std::vector<std::unique_ptr<OperatorStep>> promote_steps;
   promote_steps.push_back(

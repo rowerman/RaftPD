@@ -66,6 +66,7 @@ std::string ValidConfigFile() {
       "data_dir = /tmp/raftpd-node2\n"
       "max_replicas = 5\n"
       "schedule_interval_ms = 250\n"
+      "store_heartbeat_timeout_ms = 1500\n"
       "max_pending_operators = 128\n"
       "tso_lease_window_ms = 4000\n"
       "balance_tolerance = 2\n"
@@ -81,6 +82,7 @@ TEST(PdConfigTest, DefaultsAreStableAndRequireNodeId) {
   EXPECT_EQ(config.data_dir, "./raftpd-data");
   EXPECT_EQ(config.max_replicas, 3U);
   EXPECT_EQ(config.schedule_interval_ms, 1000U);
+  EXPECT_EQ(config.store_heartbeat_timeout_ms, 30000U);
   EXPECT_EQ(config.max_pending_operators, 64U);
   EXPECT_EQ(config.tso_lease_window_ms, 3000U);
   EXPECT_EQ(config.balance_tolerance, 1U);
@@ -99,6 +101,11 @@ TEST(PdConfigTest, ValidatesBoundsAddressesAndPeers) {
   EXPECT_EQ(ValidatePdConfig(config).code(),
             raftkv::Code::kInvalidArgument);
   config.max_replicas = 3;
+
+  config.store_heartbeat_timeout_ms = 0;
+  EXPECT_EQ(ValidatePdConfig(config).code(),
+            raftkv::Code::kInvalidArgument);
+  config.store_heartbeat_timeout_ms = 30000;
 
   config.listen_address = "127.0.0.1:0";
   EXPECT_EQ(ValidatePdConfig(config).code(),
@@ -132,6 +139,7 @@ TEST(PdConfigTest, LoadsPartialFileAndMultiplePeers) {
   EXPECT_EQ(config.data_dir, "/tmp/raftpd-node2");
   EXPECT_EQ(config.max_replicas, 5U);
   EXPECT_EQ(config.schedule_interval_ms, 250U);
+  EXPECT_EQ(config.store_heartbeat_timeout_ms, 1500U);
   EXPECT_EQ(config.max_pending_operators, 128U);
   EXPECT_EQ(config.tso_lease_window_ms, 4000U);
   EXPECT_EQ(config.balance_tolerance, 2U);
@@ -180,6 +188,7 @@ TEST(PdConfigTest, CommandLineOverridesFileIndependentOfOrder) {
        "--data-dir=/tmp/pd-cli",
        "--max-replicas=4",
        "--schedule-interval-ms", "500",
+       "--store-heartbeat-timeout-ms=1750",
        "--max-pending-operators=16",
        "--tso-lease-window-ms=6000",
        "--balance-tolerance=3",
@@ -197,6 +206,7 @@ TEST(PdConfigTest, CommandLineOverridesFileIndependentOfOrder) {
   EXPECT_EQ(config.data_dir, "/tmp/pd-cli");
   EXPECT_EQ(config.max_replicas, 4U);
   EXPECT_EQ(config.schedule_interval_ms, 500U);
+  EXPECT_EQ(config.store_heartbeat_timeout_ms, 1750U);
   EXPECT_EQ(config.max_pending_operators, 16U);
   EXPECT_EQ(config.tso_lease_window_ms, 6000U);
   EXPECT_EQ(config.balance_tolerance, 3U);

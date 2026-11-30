@@ -151,7 +151,8 @@
   - 五种步骤分别根据最新 `RegionInfo` 判断完成，并生成对应 heartbeat 指令；
   - 已完成步骤自动跳过，未完成步骤支持按心跳周期重复下发；
   - Split 使用拆分键离开原区间或 Region ID 变化作为完成信号；
-  - RemovePeer 禁止删除当前 Leader，超时判断与清理责任分离。
+  - RemovePeer 禁止直接删除当前 Leader；执行期间目标变成 Leader 时，动态选择
+    其他健康 Voter 下发 TransferLeader，超时判断与清理责任分离。
 - 已实现 `OperatorController`：
   - 使用单一互斥锁保证同一 Region 只有一个在途 Operator；
   - 全局 `max_pending_operators` 限制调度风暴，完成后立即释放容量；

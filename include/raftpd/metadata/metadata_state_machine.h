@@ -39,6 +39,16 @@ class MetadataStateMachine final : public raftkv::StateMachine {
   // 复制指定 Store 的快照。
   raftkv::Status GetStore(uint64_t store_id, StoreInfo* out) const;
 
+  // 用成功的 Store 心跳刷新运行统计和最后心跳时间。
+  raftkv::Status UpdateStoreHeartbeat(
+      const proto::StoreHeartbeatRequest& request,
+      SteadyTimePoint now);
+
+  // 判断 Store 是否已超过心跳阈值。
+  bool IsStoreDisconnected(
+      uint64_t store_id, SteadyTimePoint now,
+      uint64_t max_downtime_ms) const;
+
   // 查找包含指定 key 的 Region。
   raftkv::Status LocateKey(std::string_view key,
                            RegionInfo* out) const;

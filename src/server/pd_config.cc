@@ -160,6 +160,9 @@ raftkv::Status ApplyValue(
   } else if (key == "schedule_interval_ms") {
     status = ParseUnsigned(
         value, &config->schedule_interval_ms);
+  } else if (key == "store_heartbeat_timeout_ms") {
+    status = ParseUnsigned(
+        value, &config->store_heartbeat_timeout_ms);
   } else if (key == "max_pending_operators") {
     status = ParseUnsigned(
         value, &config->max_pending_operators);
@@ -264,6 +267,8 @@ raftkv::Status CliKey(
     *key = "max_replicas";
   } else if (name == "schedule-interval-ms") {
     *key = "schedule_interval_ms";
+  } else if (name == "store-heartbeat-timeout-ms") {
+    *key = "store_heartbeat_timeout_ms";
   } else if (name == "max-pending-operators") {
     *key = "max_pending_operators";
   } else if (name == "tso-lease-window-ms") {
@@ -299,6 +304,7 @@ raftkv::Status ValidatePdConfig(const PdConfig& config) {
   }
   if (config.max_replicas == 0 ||
       config.schedule_interval_ms == 0 ||
+      config.store_heartbeat_timeout_ms == 0 ||
       config.max_pending_operators == 0 ||
       config.tso_lease_window_ms == 0 ||
       config.max_region_size_bytes == 0) {

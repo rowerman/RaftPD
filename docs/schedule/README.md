@@ -16,7 +16,8 @@
   `RemovePeerStep` 和 `SplitRegionStep`。
 - 副本与 Leader 步骤要求 Region ID 一致；Split 使用拆分键离开原区间或 Region ID
   变化作为完成信号。
-- RemovePeer 禁止删除当前 Leader，调用方必须先完成 TransferLeader。
+- RemovePeer 禁止直接删除当前 Leader；执行期间目标变成 Leader 时，会动态选择
+  其他健康 Voter 下发 TransferLeader，下一次心跳再继续删除。
 - `IsTimeout(now)` 只判断尚未完成的 Operator；超时清理由后续
   `OperatorController` 负责。
 
