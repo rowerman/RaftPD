@@ -217,6 +217,29 @@ raftkv::Status ReplicaChecker::Check(
     return raftkv::Status::OK();
   }
 
+  if (down != nullptr &&
+      down->role() == proto::PEER_ROLE_VOTER &&
+      voter_count > max_replicas_) {
+    std::vector<std::unique_ptr<OperatorStep>> steps;
+    if (down->id() == region.leader_peer_id &&
+        down->store_id() == region.leader_store_id) {
+      const proto::Peer* transfer =
+          SelectTransferTarget(cluster, region, *down);
+      if (transfer == nullptr) {
+        return raftkv::Status::NotFound(
+            "no healthy transfer target for down leader");
+      }
+      steps.push_back(std::make_unique<TransferLeaderStep>(
+          transfer->id(), transfer->store_id()));
+    }
+    steps.push_back(std::make_unique<RemovePeerStep>(
+        down->id(), down->store_id()));
+    *out = std::make_unique<Operator>(
+        OperatorKind::kReplica, region.meta.id(),
+        std::move(steps), now, operator_timeout_);
+    return raftkv::Status::OK();
+  }
+
   const bool needs_replica =
       down != nullptr || voter_count < max_replicas_;
   if (needs_replica) {

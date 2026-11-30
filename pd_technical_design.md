@@ -301,4 +301,4 @@ class OperatorStep {
 | M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 进行中；F3.1/F3.2 完成 |
 | M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 完成；F2.2/F5.2 |
 | M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region`、`SplitChecker` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 完成；F4.1/F4.2/F4.3/F4.4/F4.5 |
-| M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 | 进行中；F6.1/F6.2 完成 |
+| M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 | 完成；F6.1/F6.2/F6.3 |

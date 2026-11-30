@@ -31,6 +31,7 @@
 | F5.2 PdServer | 完成 | 六类 RPC、Leader 提示、Handler 线程池、后台调度、入口程序和三节点切主测试 |
 | F6.1 SimCluster | 完成 | 200 Region、五 Store 扩容、故障补副本和恢复再均衡三场景收敛 |
 | F6.2 pd_bench | 完成 | 单次/批量 TSO 与 GetRegion 多线程压测、QPS 和延迟分位报告 |
+| F6.3 真实集群联调 | 完成 | 3 节点 RaftPD、4 节点 RaftKV、Agent 心跳、Leader 调整和故障副本替换 |
 
 ## 构建与依赖
 

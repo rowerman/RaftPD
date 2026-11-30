@@ -259,7 +259,17 @@
 - **验证结果**：`pd_bench_test` 在 Debug、Release、ASan/UBSan、TSan 下均为
   4/4 通过；测试启动真实单节点 PD，三类 RPC 均成功完成且零错误。
 
-### [ ] F6.3 与 `RaftKV` 真实集群联调脚本
+### [x] F6.3 与 `RaftKV` 真实集群联调脚本
 
 - **目标**：编写 `scripts/cluster_up.sh`，一键拉起 3 节点 `raftpd_server` + 4 节点 `raftkv_server`，演示自动注册、心跳上报、Leader 均衡与宕机补副本。
-- **文件位置**：`scripts/cluster_up.sh`
+- **文件位置**：`scripts/cluster_up.sh`、`src/integration/kv_agent.cc`、
+  `include/raftpd/integration/kv_agent.h`
+- **实现状态**：
+  - `pd_kv_agent` 读取真实 RaftKV 节点状态，转换为 Store/Region 心跳。
+  - RaftKV 增加初始 Voter 选择、Voter 状态查询和最小管理 RPC，用于执行 PD
+    下发的加节点、删节点和 Leader 调整。
+  - 集群初始使用 3 个 Voter 和 1 个备用节点；故障替换时由 PD 驱动加入备用节点并
+    删除故障节点。
+- **验证结果**：3 节点 RaftPD + 4 节点 RaftKV 自动注册、心跳、Leader 调整、
+  Store 2 宕机后替换为 Store 4，以及修复后的 KV Put/Get 全部通过。
+  RaftKV 与 RaftPD 受影响测试在 Debug、Release、ASan/UBSan、TSan 下均通过。

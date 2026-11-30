@@ -233,6 +233,34 @@ TEST(ReplicaCheckerTest, RemovesExcessVoterFromSmallestStore) {
   EXPECT_EQ(response.change_peer().peer().id(), 11U);
 }
 
+TEST(ReplicaCheckerTest, RemovesDownExcessVoterWithoutReplacement) {
+  int allocations = 0;
+  ReplicaChecker checker(
+      3,
+      [&allocations](uint64_t* peer_id) {
+        ++allocations;
+        *peer_id = 99;
+        return raftkv::Status::OK();
+      },
+      []() { return SteadyTimePoint{}; });
+  const ClusterSnapshot cluster = FourStoreCluster();
+  const RegionInfo region = MakeRegion(
+      100,
+      {MakeVoter(10, 1), MakeVoter(11, 2), MakeVoter(12, 3),
+       MakeVoter(13, 4)},
+      10, 1, {MakeVoter(11, 2)});
+
+  std::unique_ptr<Operator> op;
+  ASSERT_TRUE(checker.Check(cluster, region, &op).ok());
+  ASSERT_NE(op, nullptr);
+  EXPECT_EQ(allocations, 0);
+  proto::RegionHeartbeatResponse response;
+  ASSERT_TRUE(op->Advance(region, &response).ok());
+  EXPECT_EQ(response.change_peer().type(),
+            proto::CHANGE_PEER_TYPE_REMOVE_PEER);
+  EXPECT_EQ(response.change_peer().peer().id(), 11U);
+}
+
 TEST(ReplicaCheckerTest, BalancedRegionProducesNoOperator) {
   int allocations = 0;
   ReplicaChecker checker(
