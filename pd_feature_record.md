@@ -109,7 +109,7 @@
   - `RenewLease()`（后台定时推进窗口并落盘 Raft）。
 - **测试验收**：注入系统时钟回拨 5 秒，验证新租约起点不会倒退。
 
-### [ ] F3.2 `TsoAllocator` 原子批分配器
+### [x] F3.2 `TsoAllocator` 原子批分配器
 
 - **目标**：在内存窗口内无盘 IO 地批量分配 `(physical_ms, logical)` 二元组。
 - **文件位置**：`include/raftpd/tso/tso_allocator.h`、`src/tso/tso_allocator.cc`
@@ -118,6 +118,9 @@
   - `Allocate(uint32_t count, uint64_t* physical_ms, uint64_t* first_logical)`；
   - `TickUpdatePhysical(uint64_t now_ms)`（物理时间前进时重置 `logical = 0`；若 `logical` 耗尽且物理时间未前进则阻塞/推进物理位至租约上限内）。
 - **测试验收**：16 线程并发调用 `Allocate(10)` 共 100 万次，验证生成的时间戳绝对有序且无重复，TSan 零告警。
+- **实现状态**：单原子状态保存下一个时间戳，`Allocate` 通过 CAS 线性化批量预留；逻辑位耗尽后自然进位，不阻塞分配线程。
+- **边界处理**：严格限制 46 位物理空间，批量结束水位不得越过持久化租约上限；切主后返回 `NotLeader`。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 6/6 通过，100 万次并发调用无重复、无空洞。
 
 ---
 

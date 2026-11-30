@@ -12,6 +12,7 @@ RaftPD 是面向 RaftKV 的分布式集群控制面，负责 Store/Region 元数
 - P2.1 `MetadataStateMachine`：已完成。
 - P2.2 `IdAllocator`：已完成。
 - P3.1 `LeaseManager`：已完成。
+- P3.2 `TsoAllocator`：已完成。
 
 ## 文档
 

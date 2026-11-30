@@ -21,6 +21,7 @@
 | F2.1 MetadataStateMachine | 完成 | Raft 元数据命令、事务式恢复、CRC 快照和持久化测试 |
 | F2.2 IdAllocator | 完成 | 原子号段分配、Raft 批量预留、切主禁用和 50000 ID 并发测试 |
 | F3.1 LeaseManager | 完成 | 物理时间预租约、持久化续约、时钟回拨保护和并发测试 |
+| F3.2 TsoAllocator | 完成 | 64 位打包状态、CAS 批量分配、租约边界和 100 万次并发调用测试 |
 
 ## 构建与依赖
 
