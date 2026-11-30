@@ -15,6 +15,7 @@ RaftPD 是面向 RaftKV 的分布式集群控制面，负责 Store/Region 元数
 - P3.2 `TsoAllocator`：已完成。
 - P4.1 `Operator`：已完成。
 - P4.2 `OperatorController`：已完成。
+- P4.3 `ReplicaChecker`：已完成。
 
 ## 文档
 

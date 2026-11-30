@@ -212,6 +212,7 @@ add_dependencies(raftpd_tso raftkv_external)
 add_library(raftpd_schedule STATIC
   src/schedule/operator.cc
   src/schedule/operator_controller.cc
+  src/schedule/replica_checker.cc
 )
 target_link_libraries(raftpd_schedule PUBLIC
   raftpd_build_options
@@ -307,6 +308,14 @@ target_link_libraries(operator_controller_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(replica_checker_test
+  tests/unit/replica_checker_test.cc
+)
+target_link_libraries(replica_checker_test PRIVATE
+  raftpd_schedule
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -344,6 +353,9 @@ if(ENABLE_TSAN)
     PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET replica_checker_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -359,3 +371,4 @@ add_test(NAME lease_manager_test COMMAND lease_manager_test)
 add_test(NAME tso_allocator_test COMMAND tso_allocator_test)
 add_test(NAME operator_test COMMAND operator_test)
 add_test(NAME operator_controller_test COMMAND operator_controller_test)
+add_test(NAME replica_checker_test COMMAND replica_checker_test)

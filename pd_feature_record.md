@@ -156,12 +156,15 @@
 - **并发边界**：重复 Region 优先返回 `InvalidArgument`，容量耗尽返回 `Timeout`；Prune 批量删除全部超时项。
 - **验证结果**：Debug、Release、ASan/UBSan、TSan 下 6/6 通过，16 线程同 Region 竞争仅一个提交成功。
 
-### [ ] F4.3 `ReplicaChecker` 故障副本自愈策略
+### [x] F4.3 `ReplicaChecker` 故障副本自愈策略
 
 - **目标**：监控副本数不足、多余副本或长时间 `Down` 的副本，自动生成修复 Operator。
 - **文件位置**：`include/raftpd/schedule/replica_checker.h`、`src/schedule/replica_checker.cc`
 - **必写函数**：`Check(const ClusterSnapshot& cluster, const RegionInfo& region)`（按 Store 可用空间与副本分布打分选出最优目标 Store）。
 - **测试验收**：模拟 4 节点集群中某 Store 下线，验证自动生成“向第 4 节点 `AddLearner -> Promote -> RemovePeer(down)`”修复计划。
+- **实现状态**：Check 返回可执行 Operator，注入 Peer ID 分配器和时钟；目标 Store 按容量、Region 数、ID 确定选择。
+- **安全边界**：Down Leader 先迁移再删除；多余 Voter 只删除非 Leader；数量已超标时不再补副本。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 8/8 通过。
 
 ### [ ] F4.4 `BalanceLeaderScheduler` 与 `BalanceRegionScheduler`
 

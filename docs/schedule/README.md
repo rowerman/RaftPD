@@ -30,3 +30,15 @@
 - `PruneExpired(now)` 删除全部超时 Operator 并返回删除数量。
 - 所有状态修改均在 Controller 锁内完成，`Operator` 本身保持单线程状态机语义。
 - 锁内只执行内存状态机操作，不调用持久化、网络或用户回调。
+
+## ReplicaChecker
+
+- `Check(cluster, region, out)` 每次最多生成一个副本修复 Operator。
+- Down Peer 优先处理；Down Voter 数量不超标时生成
+  `AddLearner → PromoteLearner → RemovePeer`，Down Leader 在 Promote 后插入
+  `TransferLeader`。
+- 无 Down Peer 且 Voter 不足时补齐副本；Voter 过多时删除非 Leader Voter。
+- 新副本目标 Store 按可用容量降序、Region 数升序、Store ID 升序选择，并排除
+  已有该 Region Peer 的 Store。
+- 新 Peer 使用注入的 ID 分配回调；纯删除和健康检查不会消耗 Peer ID。
+- Down 超时阈值由上游心跳分类负责，Checker 只消费 `down_peers`。
