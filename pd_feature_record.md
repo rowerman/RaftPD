@@ -176,11 +176,14 @@
 - **安全边界**：Leader 迁移只使用现有 Voter；Region 迁移排除已承载目标的 Store，源 Leader 删除前先 TransferLeader。
 - **验证结果**：Debug、Release、ASan/UBSan、TSan 下 5/5 通过，100 Region 收敛到 34/33/33。
 
-### [ ] F4.5 `SplitChecker` 大分片拆分建议
+### [x] F4.5 `SplitChecker` 大分片拆分建议
 
 - **目标**：根据心跳上报的 `approximate_size_bytes` 与 `write_qps`，触发超出阈值的 Region 进行分裂。
 - **文件位置**：`include/raftpd/schedule/split_checker.h`、`src/schedule/split_checker.cc`
 - **测试验收**：模拟某 Region 体积达到 `64 MB`，验证下发 `SplitRegionCmd`。
+- **实现状态**：大小或写 QPS 达到阈值时生成 Split Operator，默认阈值为 64 MiB 和 1,000,000 QPS。
+- **ID 与键选择**：先分配新 Region ID，再按源 Peer 顺序分配 Peer ID；支持注入 split key picker。
+- **验证结果**：Debug、Release、ASan/UBSan、TSan 下 8/8 通过。
 
 ---
 

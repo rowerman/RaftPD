@@ -52,3 +52,11 @@
 - 默认容差为 1；每次 Schedule 最多生成一个 Operator，由 Controller 统一限流。
 - 目标 Store 必须尚未承载该 Region；源 Peer 是 Leader 时删除前先迁移 Leader。
 - Region 调度通过注入的 Peer ID 分配器创建新副本。
+
+## SplitChecker
+
+- `Check(region, out)` 在 Region 大小或写 QPS 达到阈值时生成一个 Split Operator。
+- 默认阈值为 64 MiB 和 1,000,000 写 QPS；QPS 阈值设为 0 时禁用 QPS 触发。
+- split key 可注入 Picker，未注入时使用 `start_key + '\0'`，并严格校验其位于原区间。
+- 先分配新 Region ID，再按源 Peer 顺序分配新 Peer ID；Picker 或分配失败不生成 Operator。
+- 新 Region Peer 保持源 Region 的 Store 分布，具体完成判断由 `SplitRegionStep` 负责。

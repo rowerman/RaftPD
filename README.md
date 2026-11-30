@@ -17,6 +17,7 @@ RaftPD 是面向 RaftKV 的分布式集群控制面，负责 Store/Region 元数
 - P4.2 `OperatorController`：已完成。
 - P4.3 `ReplicaChecker`：已完成。
 - P4.4 Leader/Region 均衡调度器：已完成。
+- P4.5 `SplitChecker`：已完成。
 
 ## 文档
 

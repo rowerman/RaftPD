@@ -214,6 +214,7 @@ add_library(raftpd_schedule STATIC
   src/schedule/operator.cc
   src/schedule/operator_controller.cc
   src/schedule/replica_checker.cc
+  src/schedule/split_checker.cc
 )
 target_link_libraries(raftpd_schedule PUBLIC
   raftpd_build_options
@@ -325,6 +326,14 @@ target_link_libraries(balance_schedulers_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(split_checker_test
+  tests/unit/split_checker_test.cc
+)
+target_link_libraries(split_checker_test PRIVATE
+  raftpd_schedule
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -369,6 +378,9 @@ if(ENABLE_TSAN)
     PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET split_checker_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -386,3 +398,4 @@ add_test(NAME operator_test COMMAND operator_test)
 add_test(NAME operator_controller_test COMMAND operator_controller_test)
 add_test(NAME replica_checker_test COMMAND replica_checker_test)
 add_test(NAME balance_schedulers_test COMMAND balance_schedulers_test)
+add_test(NAME split_checker_test COMMAND split_checker_test)
