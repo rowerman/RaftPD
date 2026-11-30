@@ -122,6 +122,11 @@
 - **单调性保障**：
   - 每次系统启动或 PD Leader 切换，强制从持久化租约时间 `persisted_ts + 1ms` 起跳；
   - 若发生系统时钟回拨（`system_clock < current_physical`），保持物理部分不变并借用逻辑位或等待窗口追平，确保全局绝对单调递增。
+- 已实现 `LeaseManager`：
+  - 新 Leader 使用 `max(now_ms, last_persisted_ms) + 1` 作为租约起点；
+  - 初始化和续约先把新 limit 写入 Raft，持久化成功后才发布原子内存水位；
+  - 系统时钟回拨时以当前持久化 limit 为下界继续推进；
+  - `StepDown` 或 `NotLeader` 失败禁用旧实例，避免旧 Leader 继续发布窗口。
 
 ### 3.3 调度器（Schedulers）与 Operator 状态机
 
@@ -247,7 +252,7 @@ class OperatorStep {
 | :--- | :--- | :--- | :--- | :--- |
 | M1 | 工程骨架与复用基座 | CMake 集成、复用 `net/rpc/raft` 模块、`pd.proto` 定义 | 空工程与 `pd.proto` 编译通过，Smoke Test 通过 | 完成 |
 | M2 | 区间路由与元数据存储 | `RoutingTable`、`ClusterInfo`、`MetadataStore`（Raft 持久化） | 支持 10 万级 Region 插入、Split 与 $O(\log N)$ `LocateKey`，重启可恢复 | 进行中；F1.1/F1.2/F1.3/F2.1/F2.2 完成 |
-| M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 未开始 |
+| M3 | 高并发 TSO 授时引擎 | `LeaseManager`、`TsoAllocator`（批量分配 + 单调性保护） | 单机压测 TSO QPS 达数十万级，Leader 切换与时钟回拨测试零倒退 | 进行中；F3.1 完成 |
 | M4 | 心跳服务与 ID 分配器 | `StoreHeartbeat`、`RegionHeartbeat`、全局单调 `AllocID` | 多模拟 Store 节点可注册、续约心跳并实时更新集群视图 | 进行中；F2.2 完成 |
 | M5 | Operator 与调度引擎 | `Operator`、`OperatorController`、`ReplicaChecker`、`BalanceLeader/Region` | 模拟 4/5 节点倾斜与宕机场景，自动收敛至均衡与健康副本数 | 未开始 |
 | M6 | 与 `RaftKV` 联调验证 | 对接真实 `RaftKV` 集群、Split/Transfer 指令联调与压测报告 | 真实 3~4 节点 `RaftKV` + 3 节点 `RaftPD` 完成端到端扩容与故障自愈 | 未开始 |

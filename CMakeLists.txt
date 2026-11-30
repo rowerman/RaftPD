@@ -196,6 +196,18 @@ target_link_libraries(raftpd_metadata PUBLIC
 )
 add_dependencies(raftpd_metadata raftkv_external)
 
+add_library(raftpd_tso STATIC
+  src/tso/lease_manager.cc
+)
+target_include_directories(raftpd_tso PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+target_link_libraries(raftpd_tso PUBLIC
+  raftpd_build_options
+  raftkv_common
+)
+add_dependencies(raftpd_tso raftkv_external)
+
 enable_testing()
 
 add_executable(pd_smoke_test tests/unit/pd_smoke_test.cc)
@@ -251,6 +263,15 @@ target_link_libraries(id_allocator_test PRIVATE
   GTest::gtest_main
 )
 
+add_executable(lease_manager_test
+  tests/unit/lease_manager_test.cc
+)
+target_link_libraries(lease_manager_test PRIVATE
+  raftpd_tso
+  raftpd_metadata
+  GTest::gtest_main
+)
+
 if(ENABLE_TSAN)
   find_program(RAFTPD_SETARCH_EXECUTABLE setarch REQUIRED)
   set_property(TARGET pd_smoke_test PROPERTY CROSSCOMPILING_EMULATOR
@@ -275,6 +296,9 @@ if(ENABLE_TSAN)
   set_property(TARGET id_allocator_test PROPERTY CROSSCOMPILING_EMULATOR
     "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
   )
+  set_property(TARGET lease_manager_test PROPERTY CROSSCOMPILING_EMULATOR
+    "${RAFTPD_SETARCH_EXECUTABLE};${CMAKE_SYSTEM_PROCESSOR};-R"
+  )
 endif()
 
 add_test(NAME pd_smoke_test COMMAND pd_smoke_test)
@@ -286,3 +310,4 @@ add_test(NAME metadata_state_machine_test
   COMMAND metadata_state_machine_test
 )
 add_test(NAME id_allocator_test COMMAND id_allocator_test)
+add_test(NAME lease_manager_test COMMAND lease_manager_test)

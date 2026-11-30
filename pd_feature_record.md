@@ -99,7 +99,7 @@
 
 > **阶段目标**：打造高并发、严格单调、抗时钟回拨的分布式时间戳引擎。
 
-### [ ] F3.1 `LeaseManager` 物理时间租约管理
+### [x] F3.1 `LeaseManager` 物理时间租约管理
 
 - **目标**：PD Leader 上任时向 Raft 写入持久化的 TSO 物理时间窗口，防止切主或系统时间回拨导致时间戳倒退。
 - **文件位置**：`include/raftpd/tso/lease_manager.h`、`src/tso/lease_manager.cc`
