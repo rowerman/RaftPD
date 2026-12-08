@@ -33,5 +33,7 @@
   提交一个 Operator。
 - `GetRegion`、`ScanRegions`、`GetTso` 和 `AllocId` 只在 Leader 服务业务请求；
   非 Leader 响应写入 `error` 与从 PD Peer 表解析出的 `leader_hint`。
+- `AllocId` 在 `leader_mutex` 内直接调用 `IdAllocator::AllocateRange`，不再逐 ID
+  循环；响应继续通过 `first_id + count` 表示连续区间。
 - 服务端当前复用 RaftKV 的 IPv4 RPC 与 Raft Transport，因此运行时地址必须是
   数字 IPv4 `host:port`。

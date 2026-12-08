@@ -91,6 +91,7 @@
 - **目标**：为新 Store、新 Region、新 Peer 分配全集群永不重复的 64 位 ID。
 - **文件位置**：`include/raftpd/metadata/id_allocator.h`、`src/metadata/id_allocator.cc`
 - **核心机制**：每次预分配一个号段（如 `batch_size = 1000`）写入 Raft 日志，内存中原子递增分配；号段耗尽或 Leader 切换时跳至下一号段。
+- **范围分配**：`AllocateRange(count, first_id, last_id)` 返回连续闭区间；当前余量不足时丢弃旧号段尾部，按 `max(batch_size, count)` 预留新号段，确保单次范围不跨内部批次。
 - **测试验收**：多线程并发申请 50,000 个 ID 并在中途切换 PD Leader，验证所有 ID 严格唯一且单调递增。
 
 ---

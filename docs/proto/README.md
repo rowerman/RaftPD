@@ -17,9 +17,11 @@
   `UpdateTsoLease`。
 - 元数据快照：`MetadataStoreState`、`MetadataSnapshot`。
 
-枚举零值统一为 `*_UNSPECIFIED`，用于识别缺省或无效状态。ID 分配使用连续区间；
-TSO 批量响应返回首时间戳并由逻辑位连续推导后续值；所有 RPC 响应保留 `error` 和
-`leader_hint`，支持非 Leader 重定向。构建目标 `raftpd_proto` 生成并公开
+枚举零值统一为 `*_UNSPECIFIED`，用于识别缺省或无效状态。ID 分配由
+`IdAllocator::AllocateRange` 保证单次请求返回连续区间，协议仍使用
+`first_id + count` 表示；TSO 批量响应返回首时间戳并由逻辑位连续推导后续值；
+所有 RPC 响应保留 `error` 和 `leader_hint`，支持非 Leader 重定向。构建目标
+`raftpd_proto` 生成并公开
 `pd.pb.h/pd.pb.cc`。`MetadataCommandType` 标识 Raft 元数据日志语义，已用类型和字段
 编号不得改义。
 

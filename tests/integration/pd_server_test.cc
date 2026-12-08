@@ -118,12 +118,10 @@ class LoopRunner {
   LoopRunner() {
     std::promise<raftkv::EventLoop*> ready;
     std::future<raftkv::EventLoop*> future = ready.get_future();
-    thread_ = std::thread([this, &ready] {
+    thread_ = std::thread([&ready] {
       raftkv::EventLoop loop;
-      loop_ = &loop;
-      ready.set_value(loop_);
+      ready.set_value(&loop);
       loop.Loop();
-      loop_ = nullptr;
     });
     loop_ = future.get();
   }
@@ -132,9 +130,8 @@ class LoopRunner {
     if (!thread_.joinable()) {
       return;
     }
-    if (loop_ != nullptr) {
-      loop_->Quit();
-    }
+    raftkv::EventLoop* loop = loop_;
+    loop_->RunInLoop([loop] { loop->Quit(); });
     thread_.join();
   }
 
@@ -165,20 +162,19 @@ class Client {
     std::future<raftkv::EventLoop*> future = ready.get_future();
     thread_ = std::thread([this, port, &ready] {
       raftkv::EventLoop loop;
-      loop_ = &loop;
       client_ = std::make_unique<raftkv::RpcClient>(
           &loop, "pd-test-client", "127.0.0.1", port);
       client_->Connect();
-      ready.set_value(loop_);
+      ready.set_value(&loop);
       loop.Loop();
-      loop_ = nullptr;
     });
     loop_ = future.get();
     if (!WaitUntil([this] { return client_->Connected(); })) {
-      RunSync([this] { client_.reset(); });
-      loop_->Quit();
+      RunSync([this] {
+        client_.reset();
+        loop_->Quit();
+      });
       thread_.join();
-      loop_ = nullptr;
       throw std::runtime_error("test client failed to connect");
     }
   }
@@ -190,8 +186,8 @@ class Client {
     RunSync([this] {
       client_->Disconnect();
       client_.reset();
+      loop_->Quit();
     });
-    loop_->Quit();
     thread_.join();
   }
 
@@ -480,7 +476,7 @@ TEST(PdServerTest, ServesMetadataAllocationAndScheduleCommand) {
   EXPECT_FALSE(scan_response.has_more());
 
   proto::AllocIdRequest id_request;
-  id_request.set_count(10);
+  id_request.set_count(1001);
   proto::AllocIdResponse first_ids;
   bool id_ready = false;
   for (int attempt = 0; attempt < 200 && !id_ready; ++attempt) {
@@ -495,7 +491,7 @@ TEST(PdServerTest, ServesMetadataAllocationAndScheduleCommand) {
   }
   ASSERT_TRUE(id_ready);
   EXPECT_TRUE(first_ids.error().empty());
-  EXPECT_EQ(first_ids.count(), 10U);
+  EXPECT_EQ(first_ids.count(), 1001U);
   EXPECT_GT(first_ids.first_id(), 0U);
 
   proto::AllocIdResponse second_ids;
@@ -503,7 +499,7 @@ TEST(PdServerTest, ServesMetadataAllocationAndScheduleCommand) {
                   .Call(kPdAllocIdRpcMethod, id_request, &second_ids)
                   .ok());
   EXPECT_TRUE(second_ids.error().empty());
-  EXPECT_GE(second_ids.first_id(), first_ids.first_id() + 10);
+  EXPECT_GE(second_ids.first_id(), first_ids.first_id() + 1001);
 
   proto::TsoRequest tso_request;
   tso_request.set_count(10);
@@ -715,7 +711,7 @@ TEST(PdServerTest, ThreeNodesFailOverAndRedirectFollowers) {
       << region_response.error();
 
   proto::AllocIdRequest id_request;
-  id_request.set_count(10);
+  id_request.set_count(1001);
   proto::AllocIdResponse first_ids;
   ASSERT_TRUE(leader_client
                   .Call(kPdAllocIdRpcMethod, id_request, &first_ids)
@@ -753,7 +749,7 @@ TEST(PdServerTest, ThreeNodesFailOverAndRedirectFollowers) {
     std::this_thread::sleep_for(milliseconds(20));
   }
   ASSERT_TRUE(allocation_ready);
-  EXPECT_GE(second_ids.first_id(), first_ids.first_id() + 1000);
+  EXPECT_GE(second_ids.first_id(), first_ids.first_id() + 1001);
 
   proto::TsoResponse second_tso;
   bool tso_ready = false;

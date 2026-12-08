@@ -23,6 +23,11 @@ class IdAllocator {
   // 分配一个严格递增的 ID。
   raftkv::Status Allocate(uint64_t* id);
 
+  // 分配连续闭区间 [first_id, last_id]。
+  raftkv::Status AllocateRange(uint32_t count,
+                               uint64_t* first_id,
+                               uint64_t* last_id);
+
   // 禁用当前 Leader 实例，后续分配返回 NotLeader。
   void StepDown();
 

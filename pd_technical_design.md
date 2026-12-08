@@ -110,6 +110,8 @@
   - 快照包含应用水位、分配水位和 TSO 水位，并使用版本号、Payload 长度和 CRC32 校验。
 - 已实现 `IdAllocator`：
   - 单 ID 通过原子 CAS 分配，当前号段耗尽时由互斥锁串行预留下一号段；
+  - `AllocateRange` 通过一次 CAS 预留连续范围；余量不足时跳到新号段预留
+    `max(batch_size, count)` 个 ID，单次范围内部不允许跨号段拼接；
   - 预留回调把 `AllocIdBatch` 写入 Raft 状态机，分配器本身不依赖 Raft 类型；
   - 号段发布使用零起点屏障，防止并发线程读取新旧号段混合状态；
   - `StepDown` 禁用旧 Leader，切主时丢弃未使用号段，从持久化分配水位继续。

@@ -679,28 +679,15 @@ struct PdServer::Impl : public std::enable_shared_from_this<PdServer::Impl> {
 
     raftkv::Status status;
     uint64_t first_id = 0;
+    uint64_t last_id = 0;
     {
       std::lock_guard<std::mutex> lock(leader_mutex);
       if (!leader_ready || id_allocator == nullptr) {
         status = raftkv::Status::NotLeader(
             "pd id allocator is not ready");
       } else {
-        for (uint32_t index = 0; index < request.count(); ++index) {
-          uint64_t id = 0;
-          status = id_allocator->Allocate(&id);
-          if (!status.ok()) {
-            break;
-          }
-          if (index == 0) {
-            first_id = id;
-          }
-        }
-        if (status.ok() &&
-            request.count() >
-                std::numeric_limits<uint64_t>::max() - first_id) {
-          status = raftkv::Status::Corruption(
-              "allocated id range overflows");
-        }
+        status = id_allocator->AllocateRange(
+            request.count(), &first_id, &last_id);
       }
     }
     if (!status.ok()) {
@@ -708,7 +695,8 @@ struct PdServer::Impl : public std::enable_shared_from_this<PdServer::Impl> {
       return;
     }
     response->set_first_id(first_id);
-    response->set_count(request.count());
+    response->set_count(
+        static_cast<uint32_t>(last_id - first_id + 1));
   }
 
   void HandleStoreHeartbeat(
